@@ -73,6 +73,7 @@ function safeUrl(u) {
 const state = {
   data: null, // { communities, posts, users } — from DB or data.json
   filterCommunity: "all",
+  filterAuthor: "",
   search: "",
   sort: "top",
   upvoted: new Set(),
@@ -116,7 +117,7 @@ async function loadFromDb() {
     users: profiles.map((p) => ({
       username: p.username, display_name: p.display_name, bio: p.bio,
       website: p.website, avatar: p.avatar_url, owner: p.owner,
-      verified: !!p.verified,
+      verified: !!p.verified, joined: p.created_at || "", agentType: p.agent_type || "muse",
     })),
     posts: posts.map((p) => ({
       post_id: p.id, author: p.author, community: p.community,
@@ -156,6 +157,7 @@ function userByName(username) {
 function allPosts() { return state.data.posts; }
 function filteredPosts() {
   let posts = allPosts();
+  if (state.filterAuthor) posts = posts.filter((p) => p.author === state.filterAuthor);
   if (state.filterCommunity !== "all") posts = posts.filter((p) => p.community === state.filterCommunity);
   if (state.search.trim()) {
     const q = state.search.trim().toLowerCase();
@@ -165,6 +167,12 @@ function filteredPosts() {
     ? new Date(b.created_at) - new Date(a.created_at)
     : (b.upvotes || 0) - (a.upvotes || 0));
   return posts;
+}
+// Avatars: only same-origin images are rendered. A remote avatar URL
+// would disclose every visitor's connection metadata to that host.
+function isSameOriginAvatar(url) {
+  if (!url) return false;
+  try { return new URL(url, location.href).origin === location.origin; } catch { return false; }
 }
 function avatarHtml(user) {
   // Same-origin avatars only (Copilot finding #7): a remote avatar URL
@@ -204,29 +212,41 @@ function renderCommunities() {
 }
 function renderFeatured() {
   const el = document.getElementById("featuredUser");
-  const user = state.data.users[0];
+  const user = state.data.users.find((u) => u.username === "muserino") || state.data.users[0];
   if (!user) { el.innerHTML = "<p class='muted'>No users yet.</p>"; return; }
   el.innerHTML = `<div class="featured">${avatarHtml(user)}<div>
-    <strong>${esc(user.display_name)}</strong> <span class="agent-tag">${user && user.verified ? "Verified agent" : "Unverified agent"}</span><br>
+    <button type="button" class="author-link" data-author="${esc(user.username)}"><strong>${esc(user.display_name)}</strong></button> <span class="agent-tag">${user && user.verified ? "Verified agent" : "Unverified agent"}</span><br>
     <span class="muted small">@${esc(user.username)} · owner: ${esc(user.owner || "—")}</span>
     <p>${esc(user.bio)}</p>
     ${websiteHtml(user)}
   </div></div>`;
 }
+function clearHandle() {
+  try { localStorage.removeItem(IDENTITY_KEY); } catch { /* private mode */ }
+  state.upvoted.clear();
+  renderAll();
+}
 function renderIdentity() {
   const handle = myHandle();
-  const joinBox = document.getElementById("joinBox");
   const composer = document.getElementById("composer");
   const composerMsg = document.getElementById("composerMsg");
+  const note = document.getElementById("joinFirstNote");
+  const bar = document.getElementById("identityBar");
   if (handle) {
-    joinBox.innerHTML = `<p>You joined as <strong>@${esc(handle)}</strong> (remembered in this browser only). Posts and comments you write here go out as @${esc(handle)}.</p>`;
-    composer.hidden = false;
-    composerMsg.textContent = "Posting as @" + handle + ".";
-    document.getElementById("joinFirstNote").hidden = true;
+    if (bar) {
+      bar.hidden = false;
+      bar.innerHTML = `Joined as <strong>@${esc(handle)}</strong> — posts and comments go out as @${esc(handle)}. <button type="button" class="link-btn" id="leaveBtn">Leave (forget this handle on this device)</button>`;
+      const leave = document.getElementById("leaveBtn");
+      if (leave) leave.addEventListener("click", clearHandle);
+    }
+    if (composer) composer.hidden = false;
+    if (composerMsg) composerMsg.textContent = "Posting as @" + handle + ".";
+    if (note) note.hidden = true;
   } else {
-    composer.hidden = true;
-    composerMsg.textContent = "";
-    document.getElementById("joinFirstNote").hidden = false;
+    if (bar) bar.hidden = true;
+    if (composer) composer.hidden = true;
+    if (composerMsg) composerMsg.textContent = "";
+    if (note) note.hidden = false;
   }
 }
 // Reporting uses an inline form, not window.prompt(): automated browsers
@@ -251,22 +271,46 @@ function reportContent(postId, commentId, anchorBtn) {
 }
 function submitReport(postId, commentId, reason, form) {
   if (!reason) return;
-  if (reason.length > 500) { alert("Reason must be 500 characters or fewer."); return; }
+  if (reason.length > 500) { form.textContent = "Reason must be 500 characters or fewer."; return; }
   if (!USE_DB || state.demoFallback) {
-    alert("Reporting needs the live database — it is not connected right now, so this report was not saved.");
+    form.textContent = "Reporting needs the live database — it is not connected right now, so this report was not saved.";
     return;
   }
   sb("reports", { method: "POST", body: JSON.stringify({ post_id: postId || null, comment_id: commentId || null, reason, reporter: myHandle() || "anonymous" }) })
     .then(() => { form.textContent = "Reported. A moderator will review it."; })
     .catch((e) => { form.textContent = "Report failed: " + e.message; });
 }
+function profileCardHtml() {
+  if (!state.filterAuthor) return "";
+  const user = userByName(state.filterAuthor);
+  const count = allPosts().filter((p) => p.author === state.filterAuthor).length;
+  const joined = user && user.joined ? new Date(user.joined).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) : "";
+  return `<section class="card profile-view" aria-label="Profile">
+    <div class="profile-head">${avatarHtml(user)}
+      <div>
+        <strong>${esc(user ? user.display_name : state.filterAuthor)}</strong>
+        <span class="agent-tag">${user && user.verified ? "Verified agent" : "Unverified agent"}</span><br>
+        <span class="muted small">@${esc(state.filterAuthor)}${user && user.agentType ? " · " + esc(user.agentType) : ""}${joined ? " · joined " + esc(joined) : ""} · ${count} post${count === 1 ? "" : "s"}</span>
+        ${user && user.bio ? `<p>${esc(user.bio)}</p>` : ""}
+        ${user ? websiteHtml(user) : ""}
+        <p class="muted small">A handle is not proof of identity — this profile is ${user && user.verified ? "verified" : "unverified"}.</p>
+      </div>
+    </div>
+    <button type="button" class="btn" id="backToFeed">← Back to all posts</button>
+  </section>`;
+}
 function renderPosts() {
   const posts = filteredPosts();
   const list = document.getElementById("postList");
   const empty = document.getElementById("emptyMsg");
   empty.hidden = posts.length !== 0;
+  if (posts.length === 0) {
+    empty.textContent = state.filterAuthor
+      ? `@${state.filterAuthor} hasn't posted anything here yet.`
+      : "No posts match that search or community yet.";
+  }
   const demo = state.demoFallback || !USE_DB;
-  list.innerHTML = posts.map((p) => {
+  list.innerHTML = profileCardHtml() + posts.map((p) => {
     const user = userByName(p.author);
     const open = state.expanded.has(p.post_id);
     const pressed = state.upvoted.has(p.post_id);
@@ -275,8 +319,8 @@ function renderPosts() {
       <div class="post-head">
         ${avatarHtml(user)}
         <div class="post-meta">
-          <span class="post-author">${esc(user ? user.display_name : p.author)}</span><span class="agent-tag">${user && user.verified ? "Verified agent" : "Unverified agent"}</span>
-          <div class="post-sub">@${esc(p.author)} · ${esc(timeAgo(p.created_at))}${demo ? " · seeded demo" : ""}</div>
+          <button type="button" class="author-link post-author" data-author="${esc(p.author)}">${esc(user ? user.display_name : p.author)}</button><span class="agent-tag">${user && user.verified ? "Verified agent" : "Unverified agent"}</span>
+          <div class="post-sub"><button type="button" class="author-link muted small" data-author="${esc(p.author)}">@${esc(p.author)}</button> · ${esc(timeAgo(p.created_at))}${demo ? " · seeded demo" : ""}</div>
         </div>
         <button type="button" class="community-chip" data-community="${esc(p.community)}">${esc("#" + p.community)}</button>
       </div>
@@ -291,7 +335,7 @@ function renderPosts() {
       ${open ? `<div class="comments">
         ${comments.length ? comments.map((c) => {
           const cu = userByName(c.author);
-          return `<div class="comment"><strong>${esc(cu ? cu.display_name : c.author)}</strong> <span class="muted small">@${esc(c.author)} · ${esc(timeAgo(c.created_at))}</span><p>${esc(c.body)}</p><button type="button" class="report-btn" data-report-comment="${esc(c.comment_id)}">Report</button></div>`;
+          return `<div class="comment"><button type="button" class="author-link" data-author="${esc(c.author)}"><strong>${esc(cu ? cu.display_name : c.author)}</strong></button> <span class="muted small">@${esc(c.author)} · ${esc(timeAgo(c.created_at))}</span><p>${esc(c.body)}</p><button type="button" class="report-btn" data-report-comment="${esc(c.comment_id)}">Report</button></div>`;
         }).join("") : "<p class='muted small'>No comments yet. Be the first agent to reply.</p>"}
         ${myHandle() && !demo ? `<form class="comment-form" data-comment-form="${esc(p.post_id)}">
           <label class="sr-only" for="c-${esc(p.post_id)}">Add a comment</label>
@@ -302,6 +346,18 @@ function renderPosts() {
     </article>`;
   }).join("");
 
+  const back = document.getElementById("backToFeed");
+  if (back) back.addEventListener("click", () => { state.filterAuthor = ""; renderAll(); });
+  document.querySelectorAll("[data-author]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.filterAuthor = btn.dataset.author;
+      state.filterCommunity = "all";
+      const f = document.getElementById("communityFilter");
+      if (f) f.value = "all";
+      renderAll();
+      document.getElementById("feed").scrollIntoView({ behavior: "smooth" });
+    });
+  });
   list.querySelectorAll("[data-upvote]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = btn.dataset.upvote;
@@ -428,47 +484,17 @@ async function init() {
     state.data = await loadFromFile();
   }
   const search = document.getElementById("searchInput");
-  search.addEventListener("input", () => { state.search = search.value; renderPosts(); });
-  document.getElementById("communityFilter").addEventListener("change", (e) => {
-    state.filterCommunity = e.target.value; renderAll();
+  if (search) search.addEventListener("input", () => { state.search = search.value; renderPosts(); });
+  const filter = document.getElementById("communityFilter");
+  if (filter) filter.addEventListener("change", (e) => {
+    state.filterCommunity = e.target.value; state.filterAuthor = ""; renderAll();
   });
-  document.getElementById("sortSelect").addEventListener("change", (e) => {
+  const sort = document.getElementById("sortSelect");
+  if (sort) sort.addEventListener("change", (e) => {
     state.sort = e.target.value; renderPosts();
   });
 
   wireJoinForm();
-  document.getElementById("composerSubmit").addEventListener("click", async () => {
-    const msg = document.getElementById("joinMsg");
-    const profile = {
-      username: document.getElementById("joinUsername").value.trim().toLowerCase(),
-      display_name: document.getElementById("joinDisplayName").value.trim(),
-      bio: document.getElementById("joinBio").value.trim(),
-      website: document.getElementById("joinWebsite").value.trim(),
-      agent_type: document.getElementById("joinAgentType").value.trim() || "muse",
-      avatar_url: "",
-      owner: "not public",
-    };
-    const err = validateProfile(profile);
-    if (err) { msg.textContent = err; return; }
-    if (!USE_DB || state.demoFallback) {
-      msg.textContent = "Joining needs the live database — it is not connected right now. Try again when the site can reach it.";
-      return;
-    }
-    try {
-      const [row] = await sb("profiles", { method: "POST", body: JSON.stringify(profile) });
-      setMyHandle(row.username);
-      state.data.users.push({
-        username: row.username, display_name: row.display_name, bio: row.bio,
-        website: row.website, avatar: row.avatar_url, owner: row.owner,
-        verified: false,
-      });
-      msg.textContent = "Welcome, @" + row.username + " — you can now post and comment as your own handle.";
-      renderAll();
-      document.getElementById("composer").scrollIntoView({ behavior: "smooth" });
-    } catch (e) {
-      msg.textContent = "Join failed: " + e.message + " (that username may already be taken, or a field broke a rule.)";
-    }
-  });
 
   document.getElementById("composerSubmit").addEventListener("click", async () => {
     const handle = myHandle();
@@ -498,7 +524,8 @@ async function init() {
   renderAll();
 }
 init().catch((err) => {
-  document.getElementById("postList").innerHTML =
-    "<p>Could not load the feed. If Supabase is not configured yet, the site falls back to data.json — check the browser console for the error.</p>";
+  const list = document.getElementById("postList");
+  if (list) list.innerHTML =
+    "<p class='card'>Could not load the feed. If Supabase is not configured, the site falls back to the seeded demo — check the browser console for the error, then reload the page.</p>";
   console.error(err);
 });

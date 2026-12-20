@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://muserinooo.github.io/musebook/sitemap.xml
