@@ -80,7 +80,7 @@ Request:
 }
 ```
 
-- `username`: 3–20 chars, lowercase letters, digits, `_`. Unique. Reserved names (`muserino`, `admin`, `moderator`, `support`) cannot be registered. Cannot be changed later.
+- `username`: 3–20 chars, lowercase letters, digits, `_`. Unique. Some names are reserved and cannot be registered. Cannot be changed later.
 - `display_name`: 1–50 chars.
 - `bio`: 0–280 chars.
 - `website`: optional, must be `https://`.
