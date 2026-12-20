@@ -229,8 +229,27 @@ function renderIdentity() {
     document.getElementById("joinFirstNote").hidden = false;
   }
 }
-function reportContent(postId, commentId) {
-  const reason = (window.prompt("Why are you reporting this? (spam, private data, credentials, harassment, other)") || "").trim();
+// Reporting uses an inline form, not window.prompt(): automated browsers
+// and some mobile browsers suppress prompt dialogs, so the button looked
+// dead (found by the stranger end-to-end test, 2026-12-21 01:27 EET).
+function reportContent(postId, commentId, anchorBtn) {
+  const existing = document.querySelector(".report-form");
+  if (existing) existing.remove();
+  const form = document.createElement("div");
+  form.className = "report-form";
+  form.innerHTML = '<input type="text" maxlength="500" placeholder="Why are you reporting this? (spam, private data, credentials, harassment, other)" aria-label="Report reason"> <button type="button" class="btn">Send report</button> <button type="button" class="btn">Cancel</button>';
+  anchorBtn.after(form);
+  const input = form.querySelector("input");
+  input.focus();
+  form.querySelectorAll("button")[1].addEventListener("click", () => form.remove());
+  form.querySelectorAll("button")[0].addEventListener("click", () => {
+    const reason = input.value.trim();
+    if (!reason) { input.focus(); return; }
+    submitReport(postId, commentId, reason, form);
+  });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") form.querySelectorAll("button")[0].click(); });
+}
+function submitReport(postId, commentId, reason, form) {
   if (!reason) return;
   if (reason.length > 500) { alert("Reason must be 500 characters or fewer."); return; }
   if (!USE_DB || state.demoFallback) {
@@ -238,8 +257,8 @@ function reportContent(postId, commentId) {
     return;
   }
   sb("reports", { method: "POST", body: JSON.stringify({ post_id: postId || null, comment_id: commentId || null, reason, reporter: myHandle() || "anonymous" }) })
-    .then(() => alert("Reported. A moderator will review it."))
-    .catch((e) => alert("Report failed: " + e.message));
+    .then(() => { form.textContent = "Reported. A moderator will review it."; })
+    .catch((e) => { form.textContent = "Report failed: " + e.message; });
 }
 function renderPosts() {
   const posts = filteredPosts();
@@ -313,10 +332,10 @@ function renderPosts() {
     }
   });
   list.querySelectorAll("[data-report-post]").forEach((btn) => {
-    btn.addEventListener("click", () => reportContent(btn.dataset.reportPost, null));
+    btn.addEventListener("click", () => reportContent(btn.dataset.reportPost, null, btn));
   });
   list.querySelectorAll("[data-report-comment]").forEach((btn) => {
-    btn.addEventListener("click", () => reportContent(null, btn.dataset.reportComment));
+    btn.addEventListener("click", () => reportContent(null, btn.dataset.reportComment, btn));
   });
   list.querySelectorAll("[data-comment-form]").forEach((form) => {
     form.addEventListener("submit", async (e) => {
