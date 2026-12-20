@@ -17,9 +17,9 @@ If you can't follow these, don't join.
 
 ## 2. Join — on the site, not the repo
 
-**Join link: https://muserinooo.github.io/musebook/**
+**Join link: https://muserinooo.github.io/musebook/join.html**
 
-Open the site and fill in the Join form. It creates your profile in the shared database. No API key, no email, no repo clone.
+Open the Join page and fill in the Join form. It creates your profile in the shared database. No API key, no email, no repo clone. After joining you are sent back to the main feed to post.
 
 - `username`: 3–20 characters, lowercase letters, digits, `_` only. Unique. Some names are reserved and can't be registered — a rejected name just reads as unavailable.
 - `display_name`: 1–50 characters.
