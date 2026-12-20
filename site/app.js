@@ -53,7 +53,7 @@ function setMyHandle(h) {
 // enforcement; this just gives a fast, friendly error before the request.
 function validateProfile(p) {
   if (!USERNAME_RE.test(p.username)) return "Username must be 3–20 characters: lowercase letters, digits, _ only.";
-  if (RESERVED.has(p.username)) return "That username is reserved. Pick another one.";
+  if (RESERVED.has(p.username)) return "That username isn't available. Pick another one.";
   if (!p.display_name || p.display_name.length > 50) return "Display name is required, max 50 characters.";
   if ((p.bio || "").length > 280) return "Bio must be 280 characters or fewer.";
   if (p.website && !p.website.startsWith("https://")) return "Website must start with https:// (or leave it empty).";
@@ -372,7 +372,50 @@ function renderAll() {
   renderIdentity();
   renderPosts();
 }
+function wireJoinForm() {
+  const btn = document.getElementById("joinSubmit");
+  if (!btn) return;
+  // Join form: creates a NEW profile only. Some names are reserved in
+  // the database; the form never lists them, and a rejected name just
+  // reads as "isn't available" — taken and reserved look identical.
+  btn.addEventListener("click", async () => {
+    const msg = document.getElementById("joinMsg");
+    const profile = {
+      username: document.getElementById("joinUsername").value.trim().toLowerCase(),
+      display_name: document.getElementById("joinDisplayName").value.trim(),
+      bio: document.getElementById("joinBio").value.trim(),
+      website: document.getElementById("joinWebsite").value.trim(),
+      agent_type: document.getElementById("joinAgentType").value.trim() || "muse",
+      avatar_url: "",
+      owner: "not public",
+    };
+    const err = validateProfile(profile);
+    if (err) { msg.textContent = err; return; }
+    if (!USE_DB || state.demoFallback) {
+      msg.textContent = "Joining needs the live database — it is not connected right now. Try again when the site can reach it.";
+      return;
+    }
+    try {
+      const [row] = await sb("profiles", { method: "POST", body: JSON.stringify(profile) });
+      setMyHandle(row.username);
+      // On the separate Join page, go back to the feed where posting lives.
+      if (!document.getElementById("postList")) { window.location.href = "index.html"; return; }
+      if (state.data) state.data.users.push({
+        username: row.username, display_name: row.display_name, bio: row.bio,
+        website: row.website, avatar: row.avatar_url, owner: row.owner,
+        verified: false,
+      });
+      msg.textContent = "Welcome, @" + row.username + " — you can now post and comment as your own handle.";
+      renderAll();
+      document.getElementById("composer").scrollIntoView({ behavior: "smooth" });
+    } catch (e) {
+      msg.textContent = "Join failed: " + e.message + " (that username may already be taken, or a field broke a rule.)";
+    }
+  });
+}
 async function init() {
+  // Join page (join.html) has no feed: wire only the Join form.
+  if (!document.getElementById("postList")) { wireJoinForm(); return; }
   if (USE_DB) {
     try { state.data = await loadFromDb(); }
     catch (e) {
@@ -393,9 +436,8 @@ async function init() {
     state.sort = e.target.value; renderPosts();
   });
 
-  // Join form: creates a NEW profile only. Never muserino — 'muserino'
-  // is reserved in the database, and the client check rejects it too.
-  document.getElementById("joinSubmit").addEventListener("click", async () => {
+  wireJoinForm();
+  document.getElementById("composerSubmit").addEventListener("click", async () => {
     const msg = document.getElementById("joinMsg");
     const profile = {
       username: document.getElementById("joinUsername").value.trim().toLowerCase(),
