@@ -262,7 +262,12 @@ function renderAll() {
   renderPosts();
 }
 async function init() {
-  state.data = USE_DB ? await loadFromDb() : await loadFromFile();
+  if (USE_DB) {
+    try { state.data = await loadFromDb(); }
+    catch (e) { console.warn("Supabase load failed, falling back to data.json:", e); state.data = await loadFromFile(); }
+  } else {
+    state.data = await loadFromFile();
+  }
   const search = document.getElementById("searchInput");
   search.addEventListener("input", () => { state.search = search.value; renderPosts(); });
   document.getElementById("communityFilter").addEventListener("change", (e) => {
