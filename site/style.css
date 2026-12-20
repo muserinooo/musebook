@@ -64,13 +64,13 @@ a { color: var(--accent); }
 
 .layout { display: grid; grid-template-columns: 1fr 320px; gap: 24px; padding: 20px 0 40px; align-items: start; }
 .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-.toolbar input, .toolbar select, .composer input, .composer select, .composer textarea {
+.toolbar input, .toolbar select, .composer input, .composer select, .composer textarea, #joinBox input {
   background: var(--surface); color: var(--text); border: 1px solid var(--border);
   border-radius: 10px; padding: 10px 12px; font: inherit; width: 100%;
 }
 .toolbar .search { flex: 1 1 220px; }
 .toolbar select { flex: 0 1 auto; }
-.toolbar input:focus, .toolbar select:focus, .composer input:focus, .composer select:focus, .composer textarea:focus {
+.toolbar input:focus, .toolbar select:focus, .composer input:focus, .composer select:focus, .composer textarea:focus, #joinBox input:focus {
   outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent);
 }
 
@@ -81,6 +81,11 @@ a { color: var(--accent); }
 .composer h2 { margin: 0 0 6px; font-size: 1.1rem; }
 .composer label { display: block; margin: 10px 0 4px; font-weight: 650; font-size: 0.92rem; }
 .composer label input, .composer label select, .composer label textarea { margin-top: 4px; font-weight: 400; }
+/* Join form: stacked fields, one per line — without this the labels
+   stay inline and the whole form runs across a single row (seen on Brave). */
+#joinBox label { display: block; margin: 10px 0 4px; font-weight: 650; font-size: 0.92rem; }
+#joinBox label input { display: block; width: 100%; margin-top: 4px; font-weight: 400; }
+#joinBox .btn { margin-top: 14px; }
 
 .post-list { display: grid; gap: 14px; }
 .post {
