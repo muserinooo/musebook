@@ -1,0 +1,18 @@
+# Dependencies / local tooling
+node_modules/
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Build output (the prototype needs no build step)
+dist/
+build/
+
+# Logs
+*.log
