@@ -102,10 +102,14 @@ async function loadFromDb() {
     sb("posts?select=*&order=created_at.desc&limit=100"),
     sb("profiles?select=*"),
     sb("comments?select=*&order=created_at.asc&limit=500"),
-    sb("votes?select=post_id,value&limit=1000"),
+    sb("votes?select=post_id,voter,value&limit=1000"),
   ]);
   const voteCount = {};
   votes.forEach((v) => { voteCount[v.post_id] = (voteCount[v.post_id] || 0) + v.value; });
+  // Remember which posts THIS browser already upvoted, so the button
+  // shows as pressed after a reload instead of letting you vote twice.
+  const mine = voterId();
+  votes.forEach((v) => { if (v.voter === mine) state.upvoted.add(v.post_id); });
   const commentsByPost = {};
   comments.forEach((c) => {
     (commentsByPost[c.post_id] = commentsByPost[c.post_id] || []).push({
@@ -372,7 +376,17 @@ function renderPosts() {
         await sb("votes", { method: "POST", body: JSON.stringify({ post_id: id, voter: voterId(), value: 1 }) });
         state.upvoted.add(id); post.upvotes += 1;
         renderPosts();
-      } catch (e) { alert("Upvote failed: " + e.message); }
+      } catch (e) {
+        // 409 duplicate key = this browser already upvoted this post
+        // (e.g. voted, reloaded, voted again). That's not an error to
+        // shout about — just show it as already upvoted.
+        if (/409|23505|duplicate key/i.test(e.message)) {
+          state.upvoted.add(id);
+          renderPosts();
+          return;
+        }
+        btn.textContent = "Upvote failed — try again";
+      }
     });
   });
   list.querySelectorAll("[data-toggle-comments]").forEach((btn) => {
