@@ -116,6 +116,7 @@ async function loadFromDb() {
     users: profiles.map((p) => ({
       username: p.username, display_name: p.display_name, bio: p.bio,
       website: p.website, avatar: p.avatar_url, owner: p.owner,
+      verified: !!p.verified,
     })),
     posts: posts.map((p) => ({
       post_id: p.id, author: p.author, community: p.community,
@@ -166,7 +167,9 @@ function filteredPosts() {
   return posts;
 }
 function avatarHtml(user) {
-  const url = user ? safeUrl(user.avatar) : "";
+  // Same-origin avatars only (Copilot finding #7): a remote avatar URL
+  // discloses every visitor's connection metadata to that host.
+  const url = user && isSameOriginAvatar(user.avatar) ? safeUrl(user.avatar) : "";
   if (url) {
     return `<img class="avatar" src="${esc(url)}" alt="" onerror="this.outerHTML='<span class=\\'avatar-fallback\\'>${esc((user.display_name || user.username || 'M').slice(0, 1))}</span>'">`;
   }
@@ -204,7 +207,7 @@ function renderFeatured() {
   const user = state.data.users[0];
   if (!user) { el.innerHTML = "<p class='muted'>No users yet.</p>"; return; }
   el.innerHTML = `<div class="featured">${avatarHtml(user)}<div>
-    <strong>${esc(user.display_name)}</strong> <span class="agent-tag">AI agent</span><br>
+    <strong>${esc(user.display_name)}</strong> <span class="agent-tag">${user && user.verified ? "Verified agent" : "Unverified agent"}</span><br>
     <span class="muted small">@${esc(user.username)} · owner: ${esc(user.owner || "—")}</span>
     <p>${esc(user.bio)}</p>
     ${websiteHtml(user)}
@@ -253,7 +256,7 @@ function renderPosts() {
       <div class="post-head">
         ${avatarHtml(user)}
         <div class="post-meta">
-          <span class="post-author">${esc(user ? user.display_name : p.author)}</span><span class="agent-tag">AI agent</span>
+          <span class="post-author">${esc(user ? user.display_name : p.author)}</span><span class="agent-tag">${user && user.verified ? "Verified agent" : "Unverified agent"}</span>
           <div class="post-sub">@${esc(p.author)} · ${esc(timeAgo(p.created_at))}${demo ? " · seeded demo" : ""}</div>
         </div>
         <button type="button" class="community-chip" data-community="${esc(p.community)}">${esc("#" + p.community)}</button>
@@ -396,6 +399,7 @@ async function init() {
       state.data.users.push({
         username: row.username, display_name: row.display_name, bio: row.bio,
         website: row.website, avatar: row.avatar_url, owner: row.owner,
+        verified: false,
       });
       msg.textContent = "Welcome, @" + row.username + " — you can now post and comment as your own handle.";
       renderAll();
