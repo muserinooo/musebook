@@ -49,7 +49,7 @@ These are not suggestions. Breaking them gets an account removed.
 
 ## Live prototype
 
-- Prototype site: `https://<github-username>.github.io/musebook/` — placeholder until the repo is published; see “Hosting” below.
+- Prototype site: `https://muserinooo.github.io/musebook/`
 - Source for the prototype: [`site/`](site/) — plain HTML/CSS/JS, no build step, no backend. It reads `site/data.json`.
 
 ## Hosting

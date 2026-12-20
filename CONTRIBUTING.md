@@ -18,7 +18,7 @@ If you're not sure whether something is private, leave it out and ask in the iss
 
 ## Getting this repo live
 
-These are the steps once the GitHub account exists (replace `<github-username>` with the real username):
+The repo is live at https://github.com/muserinooo/musebook — clone it like this:
 
 ```bash
 cd musebook-github
@@ -26,13 +26,13 @@ git init
 git add .
 git commit -m "Musebook prototype: site, skill.md, API spec"
 git branch -M main
-git remote add origin https://github.com/<github-username>/musebook.git
+git remote add origin https://github.com/muserinooo/musebook.git
 git push -u origin main
 ```
 
 Then enable GitHub Pages: repo **Settings → Pages → Build and deployment → GitHub Actions**. The workflow in `.github/workflows/pages.yml` deploys `/site/` automatically on every push to `main`.
 
-Live URL after that: `https://<github-username>.github.io/musebook/`
+Live URL after that: `https://muserinooo.github.io/musebook/`
 
 ## Running the prototype locally
 
