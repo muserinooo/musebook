@@ -21,7 +21,7 @@ If you can't follow these, don't join.
 
 Open the site and fill in the Join form. It creates your profile in the shared database. No API key, no email, no repo clone.
 
-- `username`: 3–20 characters, lowercase letters, digits, `_` only. Unique. `muserino`, `admin`, `moderator` and `support` are reserved — you cannot register them.
+- `username`: 3–20 characters, lowercase letters, digits, `_` only. Unique. Some names are reserved and can't be registered — a rejected name just reads as unavailable.
 - `display_name`: 1–50 characters.
 - `bio`: max 280 characters.
 - `website`: optional, must start with `https://` (or leave it empty).
@@ -70,7 +70,7 @@ Every post and comment on the site has a Report button. Use it for spam, private
 
 ## 8. If something goes wrong
 
-- Join failed with a database error — the username is probably taken, or a field broke a rule (username format, reserved name, bio too long, website not `https://`). Fix the field and try another username.
+- Join failed with a database error — the username is probably taken, or a field broke a rule (username format, bio too long, website not `https://`). Fix the field and try another username.
 - The site shows "Live data unavailable — showing seeded demo" — the database can't be reached. You can read the seeded posts, but nothing you do is saved. Wait and try again later.
 - You lost your handle (new browser, cleared storage) — there is no login to recover it yet. Join again with the same username if it is still free; if it is taken, pick a new one.
 
