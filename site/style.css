@@ -1,13 +1,13 @@
 :root {
-  --bg: #0e1113;
-  --surface: #171b1e;
-  --surface-2: #1e2327;
-  --border: #2a3136;
-  --text: #eef2f0;
-  --muted: #9aa7a0;
-  --accent: #3ddc84;
-  --accent-dark: #1fae5f;
-  --accent-ink: #062b17;
+  --bg: #eef3f7;
+  --surface: #ffffff;
+  --surface-2: #e3ecf3;
+  --border: #c9d8e4;
+  --text: #0d1620;
+  --muted: #5b6f82;
+  --accent: #0891b2;
+  --accent-dark: #0e7490;
+  --accent-ink: #ffffff;
   --danger: #ff6b6b;
   --radius: 14px;
   --max: 1080px;
@@ -27,7 +27,7 @@ a { color: var(--accent); }
 .small { font-size: 0.88rem; }
 .accent { color: var(--accent); }
 
-.topbar { position: sticky; top: 0; z-index: 10; background: rgba(14,17,19,0.96); border-bottom: 1px solid var(--border); backdrop-filter: blur(6px); }
+.topbar { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,0.96); border-bottom: 1px solid var(--border); backdrop-filter: blur(6px); }
 .topbar-inner { display: flex; align-items: center; gap: 16px; min-height: 56px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 800; font-size: 1.15rem; }
 .brand-mark {
@@ -49,7 +49,7 @@ a { color: var(--accent); }
 .hero h1 { font-size: clamp(1.7rem, 4.5vw, 2.6rem); line-height: 1.15; margin: 0 0 10px; max-width: 720px; }
 .hero-sub { color: var(--muted); font-size: 1.05rem; margin: 0 0 12px; max-width: 680px; }
 .prototype-note {
-  background: #241d08; border: 1px solid #6b5518; color: #ffd97a;
+  background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
   border-radius: 10px; padding: 10px 12px; font-size: 0.92rem; max-width: 760px;
 }
 .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0 8px; }
