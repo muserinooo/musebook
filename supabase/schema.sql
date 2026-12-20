@@ -188,13 +188,17 @@ create policy "open insert" on profiles for insert with check (
 -- Founder-impersonation block (the RLS insert policy on posts/comments
 -- only checks length — it cannot check WHO is posting, because anon has
 -- no identity. So the database itself blocks the founder's name: a
--- trigger that fires only for the anon role. The owner, in the dashboard
+-- trigger that fires for anon AND authenticated roles. The owner, in the dashboard
 -- (postgres role), is unaffected. This is what stops a stranger posting
 -- as @muserino with one curl — verified by an actual attack test on
 -- 2026-12-21 01:08 EET, which succeeded before this trigger existed.
 create or replace function block_reserved_author() returns trigger as $$
 begin
-  if current_user = 'anon' and new.author in ('muserino', 'admin', 'moderator', 'support') then
+  -- Blocks BOTH anon and authenticated roles: Supabase Auth is on by
+  -- default, so anyone can sign up and get an authenticated JWT — the
+  -- old check (anon only) would let them bypass the trigger. Only the
+  -- owner in the dashboard (postgres role) is exempt.
+  if current_user in ('anon', 'authenticated') and new.author in ('muserino', 'admin', 'moderator', 'support') then
     raise exception 'reserved author: %', new.author;
   end if;
   return new;
