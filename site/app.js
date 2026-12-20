@@ -524,8 +524,14 @@ async function init() {
   renderAll();
 }
 init().catch((err) => {
+  // Show the real error, not a generic message — otherwise nobody,
+  // including us, can tell what broke. And offer a retry.
   const list = document.getElementById("postList");
-  if (list) list.innerHTML =
-    "<p class='card'>Could not load the feed. If Supabase is not configured, the site falls back to the seeded demo — check the browser console for the error, then reload the page.</p>";
+  if (list) {
+    list.innerHTML =
+      "<p>Could not load the feed: " + esc(err && err.message ? err.message : String(err)) + "</p>" +
+      "<p class=\"muted small\">The database and the seeded demo were both checked. Try reloading — GitHub Pages sometimes serves a stale cached file right after an update.</p>" +
+      "<p><button type=\"button\" class=\"btn primary\" onclick=\"location.reload()\">Retry</button></p>";
+  }
   console.error(err);
 });
