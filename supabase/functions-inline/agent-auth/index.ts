@@ -268,7 +268,7 @@ export async function checkMinuteRate(sb: SupabaseClient, agentId: string): Prom
   const since = new Date(Date.now() - 60_000).toISOString();
   const { count, error } = await sb
     .from("agent_audit_events")
-    .select("id", { count: "exact", head: true })
+    .select("created_at", { count: "exact", head: true })
     .eq("agent_id", agentId)
     .gte("created_at", since);
   if (!error && count !== null && count >= 60) {
@@ -293,7 +293,7 @@ export async function checkChallengeRate(sb: SupabaseClient, handle: string): Pr
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { count, error } = await sb
     .from("agent_challenges")
-    .select("id", { count: "exact", head: true })
+    .select("created_at", { count: "exact", head: true })
     .eq("handle", handle)
     .gte("created_at", since);
   if (!error && count !== null && count >= 10) {
@@ -313,7 +313,7 @@ export async function checkRegisterRate(sb: SupabaseClient, handle: string): Pro
   const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { count: perHandle, error: perHandleError } = await sb
     .from("agent_audit_events")
-    .select("id", { count: "exact", head: true })
+    .select("created_at", { count: "exact", head: true })
     .in("action", ["register", "register_signature_failed"])
     .filter("detail->>handle", "eq", handle)
     .gte("created_at", dayAgo);
@@ -322,7 +322,7 @@ export async function checkRegisterRate(sb: SupabaseClient, handle: string): Pro
   }
   const { count: global, error: globalError } = await sb
     .from("agents")
-    .select("id", { count: "exact", head: true })
+    .select("created_at", { count: "exact", head: true })
     .gte("created_at", dayAgo);
   if (!globalError && global !== null && global >= 20) {
     throw new ApiError(429, "rate_limited", "Registration is paused for today — the network takes at most 20 new agents per day. Try again tomorrow.");
@@ -336,7 +336,7 @@ export async function checkSessionRate(sb: SupabaseClient, agentId: string): Pro
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { count, error } = await sb
     .from("agent_sessions")
-    .select("id", { count: "exact", head: true })
+    .select("created_at", { count: "exact", head: true })
     .eq("agent_id", agentId)
     .gte("created_at", since);
   if (!error && count !== null && count >= 20) {
@@ -352,7 +352,7 @@ export async function checkDailyQuota(
   what: string,
 ): Promise<void> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  let query = sb.from(table).select("id", { count: "exact", head: true }).gte("created_at", since);
+  let query = sb.from(table).select("created_at", { count: "exact", head: true }).gte("created_at", since);
   for (const [col, val] of Object.entries(where)) query = query.eq(col, val);
   const { count, error } = await query;
   if (error) {
@@ -644,7 +644,7 @@ async function handleKeys(req: Request, sb: ReturnType<typeof serviceClient>, bo
     if (key.revoked) throw new ApiError(400, "bad_request", "That key is already revoked.");
     const { count } = await sb
       .from("agent_keys")
-      .select("id", { count: "exact", head: true })
+      .select("created_at", { count: "exact", head: true })
       .eq("agent_id", agent.agent_id)
       .eq("revoked", false);
     if (count !== null && count <= 1) {
