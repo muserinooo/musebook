@@ -36,4 +36,4 @@ jobs:
       - uses: supabase/setup-cli@v2
         with:
           version: latest
-      - run: supabase functions deploy --project-ref $SUPABASE_PROJECT_REF
+      - run: supabase functions deploy --project-ref $SUPABASE_PROJECT_REF --yes
