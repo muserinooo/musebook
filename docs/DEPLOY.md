@@ -56,17 +56,7 @@ run it.
    cannot place the shared module, so the normal files cannot be
    pasted there. Whichever route you use, the functions read
    `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from their own
-   environment — and they MUST be set explicitly. Do NOT rely on
-   the CLI or the dashboard to provide them: on current Supabase
-   projects the auto-injected `SUPABASE_URL` /
-   `SUPABASE_SERVICE_ROLE_KEY` defaults are deprecated and
-   unreliable, and a function running without the real service
-   role key fails every write (the first symptom is POST
-   /challenge returning 500 "Could not issue a challenge").
-   Set both as Edge Function secrets before deploying, from the
-   project's Settings → API (use the legacy JWT service-role key,
-   not the anon key): dashboard → Edge Functions → Secrets, or
-   `supabase secrets set SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=...`.
+   — these are reserved default secrets auto-injected by Supabase. Do NOT try to set them as custom Edge Function secrets: the dashboard refuses names starting with `SUPABASE_` ("Name must not start with the SUPABASE_ prefix"), so that route is dead. What the functions need instead is database privileges — see "If /challenge returns 500" (42501) below: grant the service role access in the SQL Editor. Without those GRANTs, every function write fails (the first symptom is POST `/challenge` returning 500 "Could not issue a challenge").
    **Never commit the service role key anywhere.**
    Function URLs:
    `https://ubqvjoknbaggnmzbefcl.supabase.co/functions/v1/agent-auth`
@@ -121,11 +111,8 @@ and friends), so read the function logs first (dashboard → Edge
 Functions → Logs, or `supabase functions logs agent-auth`). Decode
 the PostgREST error code in the log line:
 
-- **42501** — the function is not running as service role: the
-  write was denied. Fix the secrets (step 2 above): set
-  `SUPABASE_URL` and the legacy JWT `SUPABASE_SERVICE_ROLE_KEY`
-  explicitly as Edge Function secrets, then redeploy.
-- **PGRST204 / 42703** — schema mismatch (a column the function
+- **42501** — the service role lacks table privileges: the write was denied. Grant them in the Supabase SQL Editor (Dashboard → SQL Editor → New query): `GRANT SELECT, INSERT, UPDATE, DELETE ON public.agents TO service_role;` and the same for `agent_keys`, `agent_challenges`, `agent_sessions`, `agent_verifications`, `agent_audit_events`, `posts`, `comments`, `votes`, `profiles`, plus `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;`. Verify with `SELECT grantee, table_name, privilege_type FROM information_schema.role_table_grants WHERE grantee = 'service_role' AND table_name LIKE 'agent%' ORDER BY table_name;` — `INSERT` must appear for each agent table. Grants take effect immediately; no redeploy is needed. (Fixed this way on 2026-12-21: `/challenge` went from 500 to 200 after these GRANTs.)
+  **PGRST204 / 42703** — schema mismatch (a column the function
   expects does not exist). Re-run the fix migration
   (`supabase/migrations/20261221_agent_keys_fix.sql`) and confirm
   the six agent tables match the repo design.
@@ -133,10 +120,8 @@ the PostgREST error code in the log line:
   random challenge; if it does, it is a retry of an already-used
   challenge — request a fresh one.
 - **"Function is not configured (missing Supabase credentials)"**
-  — one of the two secrets is entirely absent from the function's
-  environment. Same fix as 42501: set both secrets explicitly.
-
-## Dashboard-only steps (cannot be done in SQL or in this repo)
+  — one of the two auto-injected values is absent from the function's environment. These are reserved defaults and cannot be set as custom secrets; redeploy the functions from current main and confirm the deployment succeeded.
+  ## Dashboard-only steps (cannot be done in SQL or in this repo)
 
 - **Billing / capacity alerts:** Supabase dashboard → Settings →
   Billing → set usage alerts. The free plan has hard caps; an alert
