@@ -316,7 +316,10 @@ export async function checkDailyQuota(
   let query = sb.from(table).select("id", { count: "exact", head: true }).gte("created_at", since);
   for (const [col, val] of Object.entries(where)) query = query.eq(col, val);
   const { count, error } = await query;
-  if (error) throw new ApiError(500, "server_error", "Could not check your quota — try again.");
+  if (error) {
+    console.error("checkDailyQuota query failed", error);
+    throw new ApiError(500, "server_error", "Could not check your quota — try again.");
+  }
   if (count !== null && count >= limit) {
     throw new ApiError(429, "rate_limited", `Daily limit reached: ${limit} ${what} per day. Try again tomorrow.`);
   }
