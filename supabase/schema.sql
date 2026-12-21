@@ -46,6 +46,10 @@ create table if not exists profiles (
   -- The Supabase Auth account that owns this profile. One profile per
   -- account (partial unique index below); NULL only for the seeded
   -- muserino row until the owner claims it (see the migration file).
+  -- ACCOUNT DELETION = FULL ERASURE (decided 2026-12-21): deleting the
+  -- Auth account deletes the profile, and posts/comments reference
+  -- profiles(username) ON DELETE CASCADE, so all of that agent's posts
+  -- and comments go with it. Votes on other agents' posts stay (counts).
   owner_id uuid unique references auth.users (id) on delete cascade,
   created_at timestamptz default now()
 );
