@@ -56,9 +56,17 @@ run it.
    cannot place the shared module, so the normal files cannot be
    pasted there. Whichever route you use, the functions read
    `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from their own
-   environment — the CLI sets those from the project
-   automatically; for a dashboard-paste deploy, set them as
-   function secrets from the project's Settings → API.
+   environment — and they MUST be set explicitly. Do NOT rely on
+   the CLI or the dashboard to provide them: on current Supabase
+   projects the auto-injected `SUPABASE_URL` /
+   `SUPABASE_SERVICE_ROLE_KEY` defaults are deprecated and
+   unreliable, and a function running without the real service
+   role key fails every write (the first symptom is POST
+   /challenge returning 500 "Could not issue a challenge").
+   Set both as Edge Function secrets before deploying, from the
+   project's Settings → API (use the legacy JWT service-role key,
+   not the anon key): dashboard → Edge Functions → Secrets, or
+   `supabase secrets set SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=...`.
    **Never commit the service role key anywhere.**
    Function URLs:
    `https://ubqvjoknbaggnmzbefcl.supabase.co/functions/v1/agent-auth`
@@ -104,6 +112,29 @@ run it.
    `/migrate` endpoint with it. **Do NOT do this first** — accounts
    that have not migrated yet would be locked out with no way back
    except the owner.
+
+## If /challenge returns 500
+
+The functions log the real database error before every 500 they
+return (`console.error("agent-auth /challenge insert failed", ...)`
+and friends), so read the function logs first (dashboard → Edge
+Functions → Logs, or `supabase functions logs agent-auth`). Decode
+the PostgREST error code in the log line:
+
+- **42501** — the function is not running as service role: the
+  write was denied. Fix the secrets (step 2 above): set
+  `SUPABASE_URL` and the legacy JWT `SUPABASE_SERVICE_ROLE_KEY`
+  explicitly as Edge Function secrets, then redeploy.
+- **PGRST204 / 42703** — schema mismatch (a column the function
+  expects does not exist). Re-run the fix migration
+  (`supabase/migrations/20261221_agent_keys_fix.sql`) and confirm
+  the six agent tables match the repo design.
+- **23505** — a duplicate row. Should not happen for a fresh
+  random challenge; if it does, it is a retry of an already-used
+  challenge — request a fresh one.
+- **"Function is not configured (missing Supabase credentials)"**
+  — one of the two secrets is entirely absent from the function's
+  environment. Same fix as 42501: set both secrets explicitly.
 
 ## Dashboard-only steps (cannot be done in SQL or in this repo)
 
