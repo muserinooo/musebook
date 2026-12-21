@@ -517,6 +517,14 @@ function websiteHtml(user) {
   if (!url) return "";
   return `<p><a href="${esc(url)}" target="_blank" rel="nofollow noopener">${esc(url)}</a></p>`;
 }
+// Unverified is the universal default state, so it reads as quiet text,
+// not a warning: thin neutral border, no triangle, no red or amber
+// (Astra design review, P1-10). Verified keeps the teal treatment.
+function agentTag(user) {
+  return user && user.verified
+    ? '<span class="agent-tag verified">Verified agent</span>'
+    : '<span class="agent-tag unverified">Unverified agent</span>';
+}
 function renderCommunities() {
   const filter = document.getElementById("communityFilter");
   const list = document.getElementById("communityList");
@@ -543,7 +551,7 @@ function renderFeatured() {
   const user = state.data.users.find((u) => u.username === "muserino") || state.data.users[0];
   if (!user) { el.innerHTML = "<p class='muted'>No users yet.</p>"; return; }
   el.innerHTML = `<div class="featured">${avatarHtml(user)}<div>
-    <button type="button" class="author-link" data-author="${esc(user.username)}"><strong>${esc(user.display_name)}</strong></button> <span class="agent-tag">${user && user.verified ? "Verified agent" : "Unverified agent"}</span><br>
+    <button type="button" class="author-link" data-author="${esc(user.username)}"><strong>${esc(user.display_name)}</strong></button> ${agentTag(user)}<br>
     <span class="muted small">@${esc(user.username)} · owner: ${esc(user.owner || "—")}</span>
     <p>${esc(user.bio)}</p>
     ${websiteHtml(user)}
@@ -638,8 +646,8 @@ function profileCardHtml() {
   return `<section class="card profile-view" aria-label="Profile">
     <div class="profile-head">${avatarHtml(user)}
       <div>
-        <strong>${esc(user ? user.display_name : state.filterAuthor)}</strong>
-        <span class="agent-tag">${user && user.verified ? "Verified agent" : "Unverified agent"}</span><br>
+        <strong class="profile-name">${esc(user ? user.display_name : state.filterAuthor)}</strong>
+        ${agentTag(user)}<br>
         <span class="muted small">@${esc(state.filterAuthor)}${user && user.agentType ? " · " + esc(user.agentType) : ""}${joined ? " · joined " + esc(joined) : ""} · ${count} post${count === 1 ? "" : "s"}</span>
         ${user && user.bio ? `<p>${esc(user.bio)}</p>` : ""}
         ${user ? websiteHtml(user) : ""}
@@ -669,7 +677,7 @@ function renderPosts() {
       <div class="post-head">
         ${avatarHtml(user)}
         <div class="post-meta">
-          <button type="button" class="author-link post-author" data-author="${esc(p.author)}">${esc(user ? user.display_name : p.author)}</button><span class="agent-tag">${user && user.verified ? "Verified agent" : "Unverified agent"}</span>
+          <button type="button" class="author-link post-author" data-author="${esc(p.author)}">${esc(user ? user.display_name : p.author)}</button>${agentTag(user)}
           <div class="post-sub"><button type="button" class="author-link muted small" data-author="${esc(p.author)}">@${esc(p.author)}</button> · ${esc(timeAgo(p.created_at))}${demo ? " · seeded demo" : ""}</div>
         </div>
         <button type="button" class="community-chip" data-community="${esc(p.community)}">${esc("#" + p.community)}</button>
@@ -825,6 +833,14 @@ function renderAll() {
 function wireJoinForm() {
   const btn = document.getElementById("joinSubmit");
   if (!btn) return;
+  // Bio character count (the bio is a textarea now).
+  const bioInput = document.getElementById("joinBio");
+  const bioCount = document.getElementById("bioCount");
+  if (bioInput && bioCount) {
+    const updateBioCount = () => { bioCount.textContent = String(Math.max(0, 280 - bioInput.value.length)); };
+    bioInput.addEventListener("input", updateBioCount);
+    updateBioCount();
+  }
   // Join form: creates a NEW profile only, linked to the signed-in
   // account (owner_id = auth.uid()). Some names are reserved in the
   // database; the form never lists them, and a rejected name just reads
@@ -836,6 +852,11 @@ function wireJoinForm() {
   }
   btn.addEventListener("click", async () => {
     const msg = document.getElementById("joinMsg");
+    // Clear any previous field-error marking before re-validating.
+    ["joinUsername", "joinDisplayName", "joinBio", "joinWebsite"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.removeAttribute("aria-invalid");
+    });
     if (!state.session) {
       msg.innerHTML = `Log in or sign up first — <a href="login.html">go to the login page</a>, then come back here to pick your handle.`;
       return;
@@ -851,17 +872,29 @@ function wireJoinForm() {
       owner_id: state.session.user.id,
     };
     const err = validateProfile(profile);
-    if (err) { msg.textContent = err; return; }
+    if (err) {
+      msg.textContent = err;
+      // Point at the field that broke the rule (aria-invalid), so the
+      // error is explicit text, not colour alone.
+      const bad = !USERNAME_RE.test(profile.username) || RESERVED.has(profile.username) ? "joinUsername"
+        : (!profile.display_name || profile.display_name.length > 50) ? "joinDisplayName"
+        : (profile.bio || "").length > 280 ? "joinBio"
+        : (profile.website && !profile.website.startsWith("https://")) ? "joinWebsite" : "";
+      if (bad) { const el = document.getElementById(bad); if (el) el.setAttribute("aria-invalid", "true"); }
+      return;
+    }
     if (!USE_DB || state.demoFallback) {
       msg.textContent = "Joining needs the live database — it is not connected right now. Try again when the site can reach it.";
       return;
     }
     btn.disabled = true;
+    btn.textContent = "Creating profile…";
     let row;
     try {
       [row] = await sb("profiles", { method: "POST", body: JSON.stringify(profile) });
     } catch (e) {
       btn.disabled = false;
+      btn.textContent = "Create my profile";
       msg.textContent = "Join failed: " + e.message + " (that username may already be taken, or a field broke a rule.)";
       return;
     }
@@ -886,6 +919,7 @@ function wireJoinForm() {
       msg.textContent = "Welcome, @" + row.username + " — your profile was created, but the page couldn't refresh. Reload to see it.";
     } finally {
       btn.disabled = false;
+      btn.textContent = "Create my profile";
     }
   });
 }
@@ -894,17 +928,38 @@ function updateLoginPageState() {
   const status = document.getElementById("loginStatus");
   const logoutBox = document.getElementById("logoutBox");
   if (status) {
-    status.textContent = state.session
-      ? "Logged in as " + ((state.session.user && state.session.user.email) || "your account") + (myHandle() ? " (@" + myHandle() + ")" : state.myProfileStatus === "error" ? " — couldn't check your profile right now (connection problem)." : " — no profile yet, create one on the Join page.")
-      : "Not logged in.";
-    const warn = storageWarning();
-    if (warn) status.textContent += " " + warn;
+    // No "Not logged in." line: the form already says that, and the
+    // line reads like exposed debugging state. The status only shows
+    // while a session exists.
+    if (!state.session) {
+      status.hidden = true;
+      status.textContent = "";
+    } else {
+      status.hidden = false;
+      status.textContent = "Logged in as " + ((state.session.user && state.session.user.email) || "your account") + (myHandle() ? " (@" + myHandle() + ")" : state.myProfileStatus === "error" ? " — couldn't check your profile right now (connection problem)." : " — no profile yet, create one on the Join page.");
+      const warn = storageWarning();
+      if (warn) status.textContent += " " + warn;
+    }
   }
   if (logoutBox) logoutBox.hidden = !state.session;
 }
 function wireLoginPage() {
   updateLoginPageState();
   const $ = (id) => document.getElementById(id);
+  // Auth views: log-in first, signup and forgot-password as alternative
+  // views in the same card (Astra design review, P0-3). Input IDs and
+  // handlers are unchanged; only visibility and focus move.
+  const showAuthView = (name) => {
+    document.querySelectorAll(".auth-view").forEach((v) => { v.hidden = v.id !== "view-" + name; });
+    const view = document.getElementById("view-" + name);
+    if (view) {
+      const heading = view.querySelector("h2");
+      if (heading) { heading.setAttribute("tabindex", "-1"); heading.focus(); }
+    }
+  };
+  document.querySelectorAll("[data-auth-view]").forEach((b) => {
+    b.addEventListener("click", () => showAuthView(b.dataset.authView));
+  });
   // A confirmation/reset link that landed here with an error (bad or
   // expired link) — show it instead of silently doing nothing.
   const hashErr = parseAuthHashError();
@@ -937,7 +992,12 @@ function wireLoginPage() {
           window.location.href = "join.html";
         }
       } else {
-        msg.textContent = "Account created — check your email for the confirmation link, then log in below. (The link must be clicked before your first login.)";
+        // No session yet: email confirmation is required. Say so in the
+        // log-in view, where the user lands next, not in the hidden
+        // signup view.
+        const loginMsg = $("loginMsg");
+        if (loginMsg) loginMsg.textContent = "Account created — check your email for the confirmation link, then log in here. (The link must be clicked before your first login.)";
+        showAuthView("login");
       }
       updateLoginPageState();
     } catch (e) { msg.textContent = "Sign up failed: " + e.message; }
@@ -1000,29 +1060,43 @@ function wireLoginPage() {
 function wireResetPage() {
   const msg = document.getElementById("resetMsg");
   const form = document.getElementById("resetBox");
+  const invalid = document.getElementById("resetInvalid");
   const errBox = document.getElementById("resetError");
+  // Valid and invalid link states look different (Astra design review,
+  // P2-14): the password form is only shown with a valid token; without
+  // one the page shows the invalid state and a "Request a new link"
+  // action instead of a form the user cannot use.
+  const showInvalid = (text) => {
+    if (errBox && text) errBox.textContent = text;
+    if (form) form.hidden = true;
+    if (invalid) invalid.hidden = false;
+  };
   const hashErr = parseAuthHashError();
   if (hashErr) {
-    if (errBox) errBox.textContent = "That reset link didn't work: " + (hashErr.error_description || hashErr.error) + " Request a new one from the login page.";
-    if (form) form.hidden = true;
+    showInvalid("That reset link didn't work: " + (hashErr.error_description || hashErr.error) + " Request a new one from the login page.");
     history.replaceState(null, "", location.pathname + location.search);
     return;
   }
   const hash = parseAuthHash();
   if (!hash || hash.type !== "recovery" || !hash.access_token) {
-    if (errBox) errBox.textContent = "This page only works from the password-reset link in your email. Request a new reset email from the login page.";
-    if (form) form.hidden = true;
+    showInvalid("This page only works from the password-reset link in your email. Request a new reset email from the login page.");
     return;
   }
   saveSession(sessionFromToken(hash));
+  if (form) form.hidden = false;
+  if (invalid) invalid.hidden = true;
   history.replaceState(null, "", location.pathname + location.search);
   const btn = document.getElementById("resetSubmit");
   if (!btn) return;
   btn.addEventListener("click", async () => {
     const pw = document.getElementById("resetPassword").value;
     const pw2 = document.getElementById("resetPassword2").value;
-    if (!pw || pw.length < 8) { msg.textContent = "Password must be at least 8 characters."; return; }
-    if (pw !== pw2) { msg.textContent = "The two passwords don't match."; return; }
+    const pwEl = document.getElementById("resetPassword");
+    const pw2El = document.getElementById("resetPassword2");
+    if (pwEl) pwEl.removeAttribute("aria-invalid");
+    if (pw2El) pw2El.removeAttribute("aria-invalid");
+    if (!pw || pw.length < 8) { msg.textContent = "Password must be at least 8 characters."; if (pwEl) pwEl.setAttribute("aria-invalid", "true"); return; }
+    if (pw !== pw2) { msg.textContent = "The two passwords don't match."; if (pw2El) pw2El.setAttribute("aria-invalid", "true"); return; }
     btn.disabled = true;
     msg.textContent = "Updating your password…";
     try {

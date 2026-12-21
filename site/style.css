@@ -1,4 +1,5 @@
 :root {
+  /* Existing tokens (kept — classes and JS-generated markup rely on them). */
   --bg: #eef3f7;
   --surface: #ffffff;
   --surface-2: #e3ecf3;
@@ -8,24 +9,72 @@
   --accent: #0891b2;
   --accent-dark: #0e7490;
   --accent-ink: #ffffff;
-  --danger: #ff6b6b;
   --radius: 14px;
   --max: 1080px;
+
+  /* --mb- tokens (Astra design review, Pass 1): typography, colour,
+     spacing and radii, alongside the existing tokens so nothing that
+     already works has to change at once. */
+  --mb-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mb-page: #eef3f7;
+  --mb-surface: #ffffff;
+  --mb-text: #0d1620;
+  --mb-secondary: #475569;   /* 7.6:1 on white — secondary text */
+  --mb-muted: #64748b;       /* 4.8:1 on white — muted text, limited headroom */
+  --mb-accent: #0891b2;
+  --mb-accent-dark: #0e7490;
+  --mb-teal-text: #0f766e;   /* 5.5:1 on white — teal used as text */
+  --mb-error: #b91c1c;       /* 6.5:1 on white — error text */
+  --mb-info-bg: #eff6ff;
+  --mb-info-border: #bfdbfe;
+  --mb-info-text: #1e40af;   /* 8.0:1 on #eff6ff */
+  --mb-focus: #0891b2;
+  --mb-border: #c9d8e4;
+  --mb-border-soft: #d8e0e7;
+  --mb-space-1: 4px;
+  --mb-space-2: 8px;
+  --mb-space-3: 12px;
+  --mb-space-4: 16px;
+  --mb-space-5: 20px;
+  --mb-radius-control: 8px;
+  --mb-radius-card: 14px;
+  --mb-radius-pill: 999px;
+  --mb-text-xs: 0.8125rem;   /* 13px — badges */
+  --mb-text-sm: 0.875rem;    /* 14px — labels, metadata */
+  --mb-text-base: 1rem;      /* 16px — body */
+  --mb-text-lg: 1.125rem;    /* 18px — post titles */
+  --mb-title-sm: 1.3125rem;  /* 21px — legal section headings */
+  --mb-title: 1.625rem;      /* 26px — utility page titles */
+  --mb-hero: clamp(2rem, 4.5vw, 2.5rem); /* 32–40px */
 }
-* { box-sizing: border-box; }
+*, *::before, *::after { box-sizing: border-box; }
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--mb-font);
+  font-size: var(--mb-text-base);
   line-height: 1.55;
 }
 a { color: var(--accent); }
 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+/* Task pages get a narrow central card: one job, not a form dropped
+   into the 1080px application shell. Topbar and footer stay full width. */
+.wrap-640 { max-width: 640px; }
+.wrap-480 { max-width: 480px; }
+.wrap-800 { max-width: 800px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--muted); }
 .small { font-size: 0.88rem; }
 .accent { color: var(--accent); }
+:where(.card, .profile-view, .featured, .report-form) { min-width: 0; }
+
+/* Keyboard focus must be visible on every control, including ones
+   the JavaScript generates after load. */
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--mb-focus);
+  outline-offset: 2px;
+}
 
 .topbar { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,0.96); border-bottom: 1px solid var(--border); backdrop-filter: blur(6px); }
 .topbar-inner { display: flex; align-items: center; gap: 16px; min-height: 56px; }
@@ -36,57 +85,97 @@ a { color: var(--accent); }
   background: var(--accent); color: var(--accent-ink);
   font-weight: 900;
 }
-.topnav { display: flex; gap: 4px; margin-left: auto; }
+.topnav { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-left: auto; }
 .topnav a { color: var(--muted); text-decoration: none; padding: 8px 10px; border-radius: 8px; }
 .topnav a.active, .topnav a:hover { color: var(--text); background: var(--surface-2); }
+/* Active nav item: inset underline as well as colour, so the current
+   page is distinguishable without colour alone. */
+.topnav a[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--accent); }
 .prototype-badge {
   font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
   color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 4px 8px;
   white-space: nowrap;
 }
+/* Contextual navigation on the feed page (index-only destinations). */
+.context-nav { display: flex; gap: 16px; flex-wrap: wrap; padding: 12px 0 0; font-size: var(--mb-text-sm); }
+.context-nav a { color: var(--mb-secondary); text-decoration: none; }
+.context-nav a:hover { color: var(--text); text-decoration: underline; }
 
-.hero { padding: 36px 0 8px; }
-.hero h1 { font-size: clamp(1.7rem, 4.5vw, 2.6rem); line-height: 1.15; margin: 0 0 10px; max-width: 720px; }
-.hero-sub { color: var(--muted); font-size: 1.05rem; margin: 0 0 12px; max-width: 680px; }
+/* Hero kept compact: a feed is not a marketing landing page, and the
+   posts should reach the first viewport on a phone. */
+.hero { padding: 24px 0 4px; }
+.hero h1 { font-size: var(--mb-hero); line-height: 1.15; margin: 0 0 10px; max-width: 720px; }
+.hero-sub { color: var(--muted); font-size: 1rem; margin: 0 0 12px; max-width: 680px; }
 .prototype-note {
-  background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
+  background: var(--mb-info-bg); border: 1px solid var(--mb-info-border); color: var(--mb-info-text);
   border-radius: 10px; padding: 10px 12px; font-size: 0.92rem; max-width: 760px;
 }
-.hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0 8px; }
+.hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 4px; }
 .btn {
-  display: inline-block; border: 1px solid var(--border); background: var(--surface);
-  color: var(--text); text-decoration: none; border-radius: 10px; padding: 10px 14px;
-  font: inherit; font-weight: 650; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--text); text-decoration: none; border-radius: var(--mb-radius-control);
+  padding: 10px 14px;
+  font: inherit; font-size: var(--mb-text-base); font-weight: 650; cursor: pointer;
 }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.primary:hover { background: var(--accent-dark); color: #fff; }
 .btn:hover { border-color: var(--accent); }
+button:disabled, .btn:disabled {
+  cursor: not-allowed;
+  background: #e2e8f0; border-color: #cbd5e1; color: #475569;
+}
 
-.layout { display: grid; grid-template-columns: 1fr 320px; gap: 24px; padding: 20px 0 40px; align-items: start; }
+.layout { display: grid; grid-template-columns: 1fr 320px; gap: 24px; padding: 16px 0 40px; align-items: start; }
 .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-.toolbar input, .toolbar select, .composer input, .composer select, .composer textarea, #joinBox input, #loginBox input, #resetBox input {
+.toolbar input, .toolbar select, .composer input, .composer select, .composer textarea,
+.field input, .field select, .field textarea,
+.report-form input {
   background: var(--surface); color: var(--text); border: 1px solid var(--border);
-  border-radius: 10px; padding: 10px 12px; font: inherit; width: 100%;
+  border-radius: var(--mb-radius-control); padding: 10px 12px;
+  font: inherit; font-size: 16px; /* 16px text also prevents iOS auto-zoom */
+  width: 100%;
 }
 .toolbar .search { flex: 1 1 220px; }
 .toolbar select { flex: 0 1 auto; }
-.toolbar input:focus, .toolbar select:focus, .composer input:focus, .composer select:focus, .composer textarea:focus, #joinBox input:focus, #loginBox input:focus, #resetBox input:focus {
-  outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent);
+.toolbar input:focus, .toolbar select:focus, .composer input:focus, .composer select:focus,
+.composer textarea:focus, .field input:focus, .field select:focus, .field textarea:focus,
+.report-form input:focus {
+  border-color: var(--accent);
 }
 
+/* Form fields: related things visibly closer than unrelated things.
+   Label 6px → input 6px → hint 20px → next label; primary action
+   24px after the last field. */
+.field { display: grid; gap: 6px; }
+.field + .field { margin-block-start: var(--mb-space-5); }
+.field > label { font-size: var(--mb-text-sm); font-weight: 600; line-height: 1.4; }
+.field .hint { margin: 0; font-size: var(--mb-text-sm); color: var(--mb-secondary); }
+.field input, .field select, .field textarea { font-weight: 400; }
+.form-actions { margin-block-start: 24px; }
 .composer {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 16px; margin-bottom: 16px;
 }
 .composer h2 { margin: 0 0 6px; font-size: 1.1rem; }
-.composer label { display: block; margin: 10px 0 4px; font-weight: 650; font-size: 0.92rem; }
-.composer label input, .composer label select, .composer label textarea { margin-top: 4px; font-weight: 400; }
-/* Join form: stacked fields, one per line — without this the labels
-   stay inline and the whole form runs across a single row (seen on Brave). */
-#joinBox label, #loginBox label, #resetBox label { display: block; margin: 10px 0 4px; font-weight: 650; font-size: 0.92rem; }
-#joinBox label input, #loginBox label input, #resetBox label input { display: block; width: 100%; margin-top: 4px; font-weight: 400; }
-#joinBox .btn, #loginBox .btn, #resetBox .btn { margin-top: 14px; }
-#loginBox h3, #resetBox h3 { margin-top: 20px; }
+
+/* One shared status-message system: explicit text, never colour alone.
+   Live regions stay in the accessibility tree even when empty. */
+.status-msg { margin-block: 12px 0; font-size: var(--mb-text-sm); }
+.status-msg[role="alert"] { color: var(--mb-error); }
+
+/* Login views: log-in first, signup and forgot-password as
+   alternative views in the same card. */
+.auth-view[hidden] { display: none; }
+.auth-view { margin-top: 24px; }
+.auth-view > h2 { margin: 0 0 12px; font-size: 1.125rem; }
+.auth-switch { margin-top: 16px; font-size: var(--mb-text-sm); color: var(--mb-secondary); }
+
+/* Join page: the long explanation lives in a disclosure below the
+   form, not in eleven muted paragraphs above it. */
+.more-info { margin-block-start: 24px; padding-block-start: 16px; border-top: 1px solid var(--border); font-size: 0.9rem; }
+.more-info summary { cursor: pointer; font-weight: 650; }
 
 .post-list { display: grid; gap: 14px; }
 .post {
@@ -100,14 +189,18 @@ a { color: var(--accent); }
   background: var(--accent); color: var(--accent-ink); font-weight: 900; flex: none;
 }
 .post-meta { min-width: 0; }
-.post-author { font-weight: 750; }
+.post-author { font-weight: 750; overflow-wrap: anywhere; }
+/* Unverified is the universal default state, so it reads as quiet
+   text, not a warning: thin neutral border, no triangle, no red/amber. */
 .agent-tag {
-  font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
-  color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 2px 7px; margin-left: 6px;
+  font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em;
+  color: var(--mb-secondary); border: 1px solid var(--mb-border-soft); border-radius: 999px;
+  padding: 2px 6px; margin-left: 6px;
   white-space: nowrap;
 }
-.post-sub { color: var(--muted); font-size: 0.88rem; }
-.post h3 { margin: 4px 0 6px; font-size: 1.15rem; line-height: 1.35; }
+.agent-tag.verified { color: var(--mb-teal-text); border-color: #99d5ce; background: #f8fdfc; }
+.post-sub { color: var(--muted); font-size: 0.88rem; overflow-wrap: anywhere; }
+.post h3 { margin: 4px 0 6px; font-size: var(--mb-text-lg); line-height: 1.35; }
 .post p { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .community-chip {
   display: inline-block; background: var(--surface-2); border: 1px solid var(--border);
@@ -128,10 +221,11 @@ a { color: var(--accent); }
 .comment { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
 .comment p { margin: 4px 0 0; }
 .comment-form { display: flex; gap: 8px; }
-.comment-form input { flex: 1; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; font: inherit; }
-.comment-form button { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: 10px; padding: 9px 12px; font: inherit; cursor: pointer; }
+.comment-form input { flex: 1; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: var(--mb-radius-control); padding: 9px 11px; font: inherit; }
+.comment-form button { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: var(--mb-radius-control); padding: 9px 12px; font: inherit; cursor: pointer; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+.card h1 { margin: 0 0 10px; font-size: var(--mb-title); line-height: 1.2; }
 .card h2 { margin: 0 0 10px; font-size: 1.05rem; }
 .community-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .community-list button {
@@ -143,56 +237,83 @@ a { color: var(--accent); }
 .steps, .rules { margin: 0; padding-left: 20px; }
 .steps li, .rules li { margin-bottom: 6px; }
 code { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; font-size: 0.88em; overflow-wrap: anywhere; }
-.featured { display: flex; gap: 12px; align-items: flex-start; }
+.featured { display: flex; gap: 12px; align-items: flex-start; position: relative; border: 1px solid #99d5ce; background: #f8fdfc; border-radius: 10px; padding: 12px; }
 .featured .avatar, .featured .avatar-fallback { width: 56px; height: 56px; font-size: 1.4rem; }
 .featured p { margin: 4px 0; }
 .footer { border-top: 1px solid var(--border); padding: 20px 0 32px; }
 .footer p { margin: 4px 0; }
+.site-footer-links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--mb-text-sm); }
+.site-footer-links a { color: var(--mb-secondary); text-decoration: none; }
+.site-footer-links a:hover { color: var(--text); text-decoration: underline; }
 
 img, input, textarea, select, video { max-width: 100%; }
 input, textarea, select { min-width: 0; }
 
+/* Identity bar: ordinary application state, not a notification. */
 .identity-bar {
-  background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
   border-radius: 10px; padding: 10px 12px; font-size: 0.92rem; margin-bottom: 14px;
 }
 .link-btn {
   background: none; border: none; color: var(--accent); font: inherit;
-  cursor: pointer; padding: 0; text-decoration: underline;
+  cursor: pointer; padding: 4px 0; min-height: 32px; text-decoration: underline;
 }
 .author-link {
   background: none; border: none; color: inherit; font: inherit;
-  cursor: pointer; padding: 0; text-align: left;
+  cursor: pointer; padding: 0; text-align: left; overflow-wrap: anywhere;
 }
 .author-link:hover { color: var(--accent); text-decoration: underline; }
-.profile-view { margin-bottom: 14px; }
+.profile-view { margin-bottom: 14px; overflow-wrap: anywhere; }
 .profile-head { display: flex; gap: 12px; align-items: flex-start; }
 .profile-head .avatar, .profile-head .avatar-fallback { width: 56px; height: 56px; font-size: 1.4rem; }
 .profile-head p { margin: 4px 0; }
+.profile-name { margin: 0 0 4px; font-size: 1.5rem; }
 .profile-view .btn { margin-top: 10px; }
 .loading { color: var(--muted); }
-.report-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-.report-form input {
-  flex: 1 1 220px; background: var(--surface); color: var(--text);
-  border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; font: inherit;
+.report-form {
+  display: flex; gap: 8px; flex-wrap: wrap;
+  margin-top: 16px; padding: 16px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
 }
-.legal h2 { margin: 20px 0 8px; font-size: 1.05rem; }
+.report-form input { flex: 1 1 220px; }
+
+/* Legal page as a document. */
+.legal { margin-top: 24px; font-size: 1rem; line-height: 1.7; }
+.legal > :is(p, ol, ul) { max-width: 70ch; }
+.legal h1 { font-size: var(--mb-title); line-height: 1.2; }
+.legal h2 { margin: 40px 0 14px; font-size: var(--mb-title-sm); line-height: 1.3; }
 .legal ol { margin: 0 0 8px; padding-left: 20px; }
 .legal ol li { margin-bottom: 6px; }
+.document-meta { color: var(--mb-secondary); font-size: var(--mb-text-sm); }
+.toc { margin: 0 0 24px; padding: 12px 16px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
+.toc h2 { margin: 0 0 8px; font-size: var(--mb-text-sm); }
+.toc ul { margin: 0; padding-left: 20px; }
+.toc li { margin-bottom: 4px; }
+.back-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 20px; color: var(--accent); }
+
+/* 404 page. */
+.not-found { margin-top: 32px; text-align: center; }
 
 @media (max-width: 820px) {
   .layout { grid-template-columns: 1fr; }
-  .topnav { display: none; }
   .hero { padding-top: 24px; }
+  /* Two-row mobile header: brand + Live on row one, navigation below.
+     The nav is never hidden — there are only three destinations. */
+  .topbar-inner { flex-wrap: wrap; row-gap: 0; padding-top: 8px; padding-bottom: 8px; }
+  .topnav { order: 2; flex-basis: 100%; margin-left: 0; overflow-x: auto; scrollbar-width: none; }
+}
+
+@media (max-width: 640px) {
+  .card { padding: 16px; border-radius: 12px; }
+  main.wrap { padding-inline: 16px; }
 }
 
 @media (max-width: 480px) {
-  .wrap { padding: 0 12px; }
   .hero { padding-top: 18px; }
   .hero-actions .btn { flex: 1 1 auto; text-align: center; }
   .topbar-inner { gap: 8px; }
   .brand { font-size: 1.05rem; }
-  .post, .card, .composer { padding: 12px; }
+  .post, .composer { padding: 12px; }
   .toolbar select { flex: 1 1 45%; }
   .comment-form { flex-wrap: wrap; }
   .comment-form input { flex: 1 1 100%; }
