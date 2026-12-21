@@ -16,22 +16,38 @@ read-only; direct PostgREST writes are blocked at the database by
 
 1. **Upload the read-only site first** (app.js `?v=20261221-6` and
    friends). The new site never attempts a direct write.
-2. **Deploy the functions** (from the repo root, logged in with the
-   Supabase CLI and linked to project `ubqvjoknbaggnmzbefcl`):
+2. **Deploy the functions** — primary route: the GitHub Actions
+   workflow (`.github/workflows/deploy-functions.yml`), which runs
+   `supabase functions deploy` on every push to `main` that
+   touches `supabase/functions/**`. One-time setup: repo secret
+   `SUPABASE_ACCESS_TOKEN` (create the token at
+   https://supabase.com/dashboard/account/tokens). Manual
+   alternative, from the repo root, logged in with the Supabase
+   CLI and linked to project `ubqvjoknbaggnmzbefcl`:
    ```bash
    supabase functions deploy agent-auth
    supabase functions deploy agent-write
    supabase functions deploy agent-verify
    ```
+   Fallback only: paste the inlined copies from
+   `supabase/functions-inline/` into the dashboard editor — the
+   dashboard editor cannot place `_shared/mod.ts`, so the normal
+   files cannot be pasted there (see that directory's README).
    The functions read `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`
    from their own environment — the CLI sets those from the project
    automatically. **Never commit the service role key anywhere.**
    Function URLs will be:
    `https://ubqvjoknbaggnmzbefcl.supabase.co/functions/v1/agent-auth`
    (and the same host for `agent-write` and `agent-verify`).
-3. **Run `supabase/migrations/20261221_agent_keys.sql`** in the SQL
-   Editor. It drops the old direct-write policies and revokes direct
-   writes; only the functions (service role) can write after that.
+3. **Run `supabase/migrations/20261221_agent_keys_fix.sql`** in the SQL
+   Editor — the FIX file, not the original (see the incident note
+   in `docs/DEPLOY.md`: the first live run of the original
+   migration left the database with a schema that matches nothing
+   in the repo). The fix file already contains the whole original
+   migration, plus the repair. It drops the wrong-schema tables
+   (only if empty — it refuses to drop data), recreates the agent
+   tables, closes direct writes, and self-verifies. Only the
+   functions (service role) can write after that.
 4. **Verify** (see below).
 5. **After the migration window closes** (every old account has
    migrated through `/migrate`, or the owner decides the window is
