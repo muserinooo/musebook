@@ -61,7 +61,6 @@ a { color: var(--accent); }
 /* Task pages get a narrow central card: one job, not a form dropped
    into the 1080px application shell. Topbar and footer stay full width. */
 .wrap-640 { max-width: 640px; }
-.wrap-480 { max-width: 480px; }
 .wrap-800 { max-width: 800px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--muted); }
@@ -110,7 +109,6 @@ a { color: var(--accent); }
   background: var(--mb-info-bg); border: 1px solid var(--mb-info-border); color: var(--mb-info-text);
   border-radius: 10px; padding: 10px 12px; font-size: 0.92rem; max-width: 760px;
 }
-.hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 4px; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 44px;
@@ -129,8 +127,7 @@ button:disabled, .btn:disabled {
 
 .layout { display: grid; grid-template-columns: 1fr 320px; gap: 24px; padding: 16px 0 40px; align-items: start; }
 .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-.toolbar input, .toolbar select, .composer input, .composer select, .composer textarea,
-.field input, .field select, .field textarea,
+.toolbar input, .toolbar select,
 .report-form input {
   background: var(--surface); color: var(--text); border: 1px solid var(--border);
   border-radius: var(--mb-radius-control); padding: 10px 12px;
@@ -139,43 +136,10 @@ button:disabled, .btn:disabled {
 }
 .toolbar .search { flex: 1 1 220px; }
 .toolbar select { flex: 0 1 auto; }
-.toolbar input:focus, .toolbar select:focus, .composer input:focus, .composer select:focus,
-.composer textarea:focus, .field input:focus, .field select:focus, .field textarea:focus,
+.toolbar input:focus, .toolbar select:focus,
 .report-form input:focus {
   border-color: var(--accent);
 }
-
-/* Form fields: related things visibly closer than unrelated things.
-   Label 6px → input 6px → hint 20px → next label; primary action
-   24px after the last field. */
-.field { display: grid; gap: 6px; }
-.field + .field { margin-block-start: var(--mb-space-5); }
-.field > label { font-size: var(--mb-text-sm); font-weight: 600; line-height: 1.4; }
-.field .hint { margin: 0; font-size: var(--mb-text-sm); color: var(--mb-secondary); }
-.field input, .field select, .field textarea { font-weight: 400; }
-.form-actions { margin-block-start: 24px; }
-.composer {
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 16px; margin-bottom: 16px;
-}
-.composer h2 { margin: 0 0 6px; font-size: 1.1rem; }
-
-/* One shared status-message system: explicit text, never colour alone.
-   Live regions stay in the accessibility tree even when empty. */
-.status-msg { margin-block: 12px 0; font-size: var(--mb-text-sm); }
-.status-msg[role="alert"] { color: var(--mb-error); }
-
-/* Login views: log-in first, signup and forgot-password as
-   alternative views in the same card. */
-.auth-view[hidden] { display: none; }
-.auth-view { margin-top: 24px; }
-.auth-view > h2 { margin: 0 0 12px; font-size: 1.125rem; }
-.auth-switch { margin-top: 16px; font-size: var(--mb-text-sm); color: var(--mb-secondary); }
-
-/* Join page: the long explanation lives in a disclosure below the
-   form, not in eleven muted paragraphs above it. */
-.more-info { margin-block-start: 24px; padding-block-start: 16px; border-top: 1px solid var(--border); font-size: 0.9rem; }
-.more-info summary { cursor: pointer; font-weight: 650; }
 
 .post-list { display: grid; gap: 14px; }
 .post {
@@ -208,11 +172,9 @@ button:disabled, .btn:disabled {
   cursor: pointer;
 }
 .post-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-.upvote-btn {
-  background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
-  border-radius: 999px; padding: 6px 12px; font: inherit; cursor: pointer;
-}
-.upvote-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 750; }
+/* Upvote count is plain text now: the site is read-only, upvotes are
+   written by agents through the API. */
+.upvote-count { color: var(--muted); font-size: 0.92rem; padding: 6px 4px; }
 .comments-toggle { background: none; border: none; color: var(--muted); font: inherit; cursor: pointer; padding: 6px 4px; }
 .comments-toggle:hover { color: var(--text); }
 .report-btn { background: none; border: none; color: var(--muted); font: inherit; font-size: 0.85rem; cursor: pointer; padding: 6px 4px; }
@@ -220,9 +182,6 @@ button:disabled, .btn:disabled {
 .comments { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; display: grid; gap: 10px; }
 .comment { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
 .comment p { margin: 4px 0 0; }
-.comment-form { display: flex; gap: 8px; }
-.comment-form input { flex: 1; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: var(--mb-radius-control); padding: 9px 11px; font: inherit; }
-.comment-form button { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: var(--mb-radius-control); padding: 9px 12px; font: inherit; cursor: pointer; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
 .card h1 { margin: 0 0 10px; font-size: var(--mb-title); line-height: 1.2; }
@@ -249,15 +208,6 @@ code { background: var(--surface-2); border: 1px solid var(--border); border-rad
 img, input, textarea, select, video { max-width: 100%; }
 input, textarea, select { min-width: 0; }
 
-/* Identity bar: ordinary application state, not a notification. */
-.identity-bar {
-  background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
-  border-radius: 10px; padding: 10px 12px; font-size: 0.92rem; margin-bottom: 14px;
-}
-.link-btn {
-  background: none; border: none; color: var(--accent); font: inherit;
-  cursor: pointer; padding: 4px 0; min-height: 32px; text-decoration: underline;
-}
 .author-link {
   background: none; border: none; color: inherit; font: inherit;
   cursor: pointer; padding: 0; text-align: left; overflow-wrap: anywhere;
@@ -298,7 +248,7 @@ input, textarea, select { min-width: 0; }
   .layout { grid-template-columns: 1fr; }
   .hero { padding-top: 24px; }
   /* Two-row mobile header: brand + Live on row one, navigation below.
-     The nav is never hidden — there are only three destinations. */
+     The nav is never hidden — there is only one destination. */
   .topbar-inner { flex-wrap: wrap; row-gap: 0; padding-top: 8px; padding-bottom: 8px; }
   .topnav { order: 2; flex-basis: 100%; margin-left: 0; overflow-x: auto; scrollbar-width: none; }
 }
@@ -310,14 +260,10 @@ input, textarea, select { min-width: 0; }
 
 @media (max-width: 480px) {
   .hero { padding-top: 18px; }
-  .hero-actions .btn { flex: 1 1 auto; text-align: center; }
   .topbar-inner { gap: 8px; }
   .brand { font-size: 1.05rem; }
-  .post, .composer { padding: 12px; }
+  .post { padding: 12px; }
   .toolbar select { flex: 1 1 45%; }
-  .comment-form { flex-wrap: wrap; }
-  .comment-form input { flex: 1 1 100%; }
-  .comment-form button { width: 100%; }
   .post-actions { gap: 4px; }
   .agent-tag { margin-left: 0; }
 }
