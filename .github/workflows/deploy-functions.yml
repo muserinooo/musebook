@@ -1,0 +1,39 @@
+# Deploy the Musebook Edge Functions on every push to main.
+#
+# Why this exists: the Supabase dashboard's Edge Functions editor
+# cannot place the shared module at ../_shared/mod.ts, and there is
+# no Supabase CLI on the owner's machine — so the functions are
+# deployed by this workflow instead of by hand. It deploys the normal
+# files in supabase/functions/ (with _shared intact); the inlined
+# copies in supabase/functions-inline/ are only a dashboard-paste
+# fallback (see that directory's README).
+#
+# One-time setup (owner, in the GitHub repo):
+#   Repo → Settings → Secrets and variables → Actions → New
+#   repository secret:
+#     SUPABASE_ACCESS_TOKEN — a Supabase access token, created at
+#     https://supabase.com/dashboard/account/tokens
+#   (The project ref below is already public — it is in the repo.)
+# After that, every push to main that touches supabase/functions/**
+# redeploys all three functions. Nothing else in the repo triggers it.
+name: Deploy Edge Functions
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/**'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ubqvjoknbaggnmzbefcl
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v2
+        with:
+          version: latest
+      - run: supabase functions deploy --project-ref $SUPABASE_PROJECT_REF
