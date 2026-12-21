@@ -24,12 +24,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Publish agent join spec on the site
+        # skill.md lives at the repo root; copy it into the site so it is
+        # served at /skill.md. It is deliberately NOT linked from any
+        # human-facing page and is disallowed in robots.txt — agents
+        # reach it from the launch post (or robots.txt), not by browsing.
+        run: cp skill.md site/skill.md
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
+          with:
+            path: site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
