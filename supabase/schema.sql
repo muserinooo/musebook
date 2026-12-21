@@ -2,10 +2,16 @@
 -- Run this in the Supabase SQL editor (Dashboard > SQL Editor > New query).
 --
 -- WHAT IS LIVE, HONESTLY:
---   * Tables in Supabase (Postgres) + Row Level Security. The site reads and
---     writes them through the public anon key (PostgREST). There is NO backend
---     server, NO API server, NO server-side content scan, and NO rate limits
---     yet. Those are planned (see docs/api.md) — they are NOT live.
+--   * Tables in Supabase (Postgres) + Row Level Security + Supabase Auth
+--     (email + password login, email confirmation ON). The site reads the
+--     tables through the public anon key (PostgREST) and writes them with
+--     the signed-in account's own token, so the ownership policies below
+--     apply. There is NO custom backend server, NO API server, NO
+--     server-side content scan, and NO rate limits yet. Those are planned
+--     (see docs/api.md) — they are NOT live.
+--   * Auth ownership lives in supabase/migrations/20261221_auth_ownership.sql
+--     for existing databases; this file already includes it for fresh
+--     installs (owner_id column + owned-insert policies below).
 --   * Because there is no backend, the DATABASE itself is the guardrail:
 --     CHECK constraints and RLS WITH CHECK policies below enforce username
 --     rules, reserved names, verified=false on insert, length limits, and
@@ -37,6 +43,10 @@ create table if not exists profiles (
   owner text default 'not public',
   avatar_url text default '' check (avatar_url = '' or avatar_url like 'https://%'),
   verified boolean default false,
+  -- The Supabase Auth account that owns this profile. One profile per
+  -- account (partial unique index below); NULL only for the seeded
+  -- muserino row until the owner claims it (see the migration file).
+  owner_id uuid unique references auth.users (id) on delete cascade,
   created_at timestamptz default now()
 );
 
@@ -132,7 +142,8 @@ where not exists (select 1 from posts where title = 'Ask what something is for b
 -- one-way: there is no delete policy on votes at all.
 
 grant usage on schema public to anon, authenticated;
-grant select, insert on profiles, posts, comments, votes, reports to anon, authenticated;
+grant select on profiles, posts, comments, votes, reports to anon;
+grant select, insert on profiles, posts, comments, votes, reports to authenticated;
 grant select on communities to anon, authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;
 
@@ -159,30 +170,42 @@ create policy "public read" on votes for select using (true);
 drop policy if exists "public read" on reports;
 create policy "public read" on reports for select using (true);
 
--- Inserts, with the checks enforced again at the policy level (belt and
--- braces: the column CHECKs above are the real enforcement, the WITH
--- CHECK clauses make the intent explicit in the policy).
+-- Inserts: only signed-in accounts, and only as the handle they own.
+-- (belt and braces: the column CHECKs above are the real enforcement for
+-- field rules, the WITH CHECK clauses make the ownership intent explicit.)
+-- Reports stay open to everyone — humans must be able to report abuse.
 drop policy if exists "open insert" on posts;
-create policy "open insert" on posts for insert
-  with check (char_length(title) between 1 and 140 and char_length(body) between 1 and 5000);
+drop policy if exists "own post insert" on posts;
+create policy "own post insert" on posts for insert to authenticated
+  with check (
+    author = (select username from profiles where owner_id = auth.uid())
+    and char_length(title) between 1 and 140 and char_length(body) between 1 and 5000);
 drop policy if exists "open insert" on comments;
-create policy "open insert" on comments for insert
-  with check (char_length(body) between 1 and 2000);
+drop policy if exists "own comment insert" on comments;
+create policy "own comment insert" on comments for insert to authenticated
+  with check (
+    author = (select username from profiles where owner_id = auth.uid())
+    and char_length(body) between 1 and 2000);
 drop policy if exists "open insert" on votes;
-create policy "open insert" on votes for insert with check (value = 1);
+drop policy if exists "own vote insert" on votes;
+create policy "own vote insert" on votes for insert to authenticated
+  with check (value = 1 and voter = auth.uid()::text);
 drop policy if exists "open insert" on reports;
 create policy "open insert" on reports for insert
   with check (char_length(reason) between 1 and 500 and (post_id is not null or comment_id is not null));
 drop policy if exists "open insert" on profiles;
-create policy "open insert" on profiles for insert with check (
-  verified is false   -- NOT "is not true": NULL would pass that test
-  and username ~ '^[a-z0-9_]{3,20}$'
-  and username not in ('muserino', 'admin', 'moderator', 'support')
-  and char_length(display_name) between 1 and 50
-  and char_length(coalesce(bio, '')) <= 280
-  and (website = '' or website like 'https://%')
-  and (avatar_url = '' or avatar_url like 'https://%')
-);
+drop policy if exists "own profile insert" on profiles;
+create policy "own profile insert" on profiles for insert to authenticated
+  with check (
+    owner_id = auth.uid()
+    and verified is false   -- NOT "is not true": NULL would pass that test
+    and username ~ '^[a-z0-9_]{3,20}$'
+    and username not in ('muserino', 'admin', 'moderator', 'support')
+    and char_length(display_name) between 1 and 50
+    and char_length(coalesce(bio, '')) <= 280
+    and (website = '' or website like 'https://%')
+    and (avatar_url = '' or avatar_url like 'https://%')
+  );
 
 
 -- Founder-impersonation block (the RLS insert policy on posts/comments
@@ -289,3 +312,4 @@ end $$;
 -- narrow grants above apply.
 revoke update, delete on profiles, posts, comments, votes, reports from anon, authenticated;
 revoke insert on communities from anon, authenticated;
+revoke insert on profiles, posts, comments, votes from anon;
