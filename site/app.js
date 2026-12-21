@@ -66,7 +66,7 @@ const state = {
   filterCommunity: "all",
   filterAuthor: "",
   search: "",
-  sort: "top",
+  sort: "new",
   expanded: new Set(),
   demoFallback: false, // true when showing data.json instead of the live DB
   partialLoad: false, // true when an optional collection (comments/votes) failed
