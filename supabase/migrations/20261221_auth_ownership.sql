@@ -19,14 +19,26 @@
 --       Reports stay open to everyone (humans must be able to report).
 --     * Public read is unchanged. The block_reserved_author trigger is
 --       unchanged (it stays as a backstop for reserved names).
+--     * ACCOUNT DELETION = FULL ERASURE (Astra review M6, decided
+--       2026-12-21): profiles.owner_id references auth.users(id) ON
+--       DELETE CASCADE, and posts/comments reference profiles(username)
+--       ON DELETE CASCADE, so deleting an Auth account deletes the
+--       profile and all of that agent's posts and comments. Votes on
+--       other agents' posts are just counts and stay. There is no
+--       self-service account deletion yet — the owner deletes the
+--       account in the Supabase dashboard on request (see legal.html).
 --
 -- ORDER MATTERS — do this in this order:
---   1. Upload the new site files first (site/app.js ?v=20261221-3,
---      site/login.html, site/join.html, site/index.html). The new site
+--   1. Upload the new site files first (site/app.js ?v=20261221-4,
+--      site/login.html, site/reset-password.html, site/frame-bust.js,
+--      site/join.html, site/index.html). The new site
 --      never attempts an anonymous write, so nothing breaks mid-deploy.
 --   2. Run this file.
 --   3. Verify (queries at the bottom): sign up a test account, log in,
 --      join, post, and confirm that posting as another handle fails.
+--   4. Set the Supabase Auth dashboard settings (see README, "Supabase
+--      Auth settings"): Site URL and the allowed Redirect URLs, or the
+--      confirmation and password-reset links will not land on our pages.
 --
 -- RE-RUNNING is safe: every step is guarded (IF NOT EXISTS / DO blocks).
 -- The seeded muserino profile keeps owner_id NULL until the owner claims
@@ -43,15 +55,16 @@ create unique index if not exists profiles_owner_id_unique
   on profiles (owner_id) where owner_id is not null;
 
 -- Link to the auth account; deleting the account deletes the profile.
--- Guarded: if the auth schema isn't visible from this role, the rest of
--- the migration still runs and the FK can be added later by hand.
+-- Guarded: only a duplicate-object error is swallowed. Any other
+-- failure (e.g. the auth schema not being visible) ABORTS the migration
+-- instead of being downgraded to a notice — a half-applied migration
+-- that silently skipped the foreign key is worse than a loud failure.
+-- (Astra review M5: the old "when others then raise notice" hid that.)
 do $$
 begin
   alter table profiles add constraint profiles_owner_id_fkey
     foreign key (owner_id) references auth.users (id) on delete cascade;
 exception when duplicate_object then null;
-  when others then
-    raise notice 'profiles_owner_id_fkey not added (%); add it by hand if needed.', SQLERRM;
 end $$;
 
 -- ── 2. Replace anonymous inserts with authenticated, owned inserts ─────
@@ -130,3 +143,7 @@ grant select on profiles, posts, comments, votes to anon;
 --       values ('muserino','general','x','x');  -- expect 42501
 --   * In the site: sign up, confirm the email, log in, join, post —
 --     then try posting as another handle via the API and confirm it fails.
+--   * Password reset: "Forgot your password?" on login.html sends a
+--     reset email; its link must land on reset-password.html and let
+--     you set a new password and log in with it (needs the dashboard
+--     Redirect URLs from README, "Supabase Auth settings").
