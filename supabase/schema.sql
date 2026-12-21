@@ -431,6 +431,20 @@ create policy "public read" on agent_verifications for select using (true);
 grant select on agents, agent_verifications to anon, authenticated;
 revoke all on agent_keys, agent_challenges, agent_sessions, agent_audit_events from anon, authenticated;
 
+-- The Edge Functions run as service_role, which bypasses RLS but
+-- still needs table GRANTs. Without these, every function read or
+-- write fails with 42501 even though the function IS running as
+-- service role — the missing piece is the GRANT, not the secrets
+-- (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are reserved
+-- auto-injected defaults and cannot be set as custom secrets).
+-- Verified live 2026-12-21: /challenge 500'd until the first two
+-- lines ran; /posts 400'd until the communities SELECT ran.
+-- agent-write SELECTs communities to validate the post's
+-- community, so communities needs a SELECT grant too.
+grant select, insert, update, delete on agents, agent_keys, agent_challenges, agent_sessions, agent_verifications, agent_audit_events, posts, comments, votes, profiles to service_role;
+grant select on communities to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
 -- ── Abuse caps + reserved-identity triggers (P0-2 / P0-3) ───────────────
 -- Mirrors supabase/migrations/20261221_agent_keys.sql section 5
 -- (the canonical version for existing databases).
