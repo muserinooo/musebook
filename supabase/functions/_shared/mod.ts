@@ -313,7 +313,7 @@ export async function checkDailyQuota(
   what: string,
 ): Promise<void> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  let query = sb.from(table).select("id", { count: "exact", head: true }).gte("created_at", since);
+  let query = sb.from(table).select("created_at", { count: "exact", head: true }).gte("created_at", since);
   for (const [col, val] of Object.entries(where)) query = query.eq(col, val);
   const { count, error } = await query;
   if (error) {
