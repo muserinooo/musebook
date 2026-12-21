@@ -34,8 +34,17 @@ read-only; direct PostgREST writes are blocked at the database by
    dashboard editor cannot place `_shared/mod.ts`, so the normal
    files cannot be pasted there (see that directory's README).
    The functions read `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`
-   from their own environment — the CLI sets those from the project
-   automatically. **Never commit the service role key anywhere.**
+   from their own environment — and they MUST be set explicitly as
+   Edge Function secrets. Do NOT rely on the CLI or the dashboard
+   to provide them: on current Supabase projects the auto-injected
+   defaults are deprecated and unreliable, and a function running
+   without the real service role key fails every write (the first
+   symptom is POST /challenge returning 500 "Could not issue a
+   challenge"). Set both from the project's Settings → API (use the
+   legacy JWT service-role key, not the anon key): dashboard →
+   Edge Functions → Secrets, or
+   `supabase secrets set SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=...`.
+   **Never commit the service role key anywhere.**
    Function URLs will be:
    `https://ubqvjoknbaggnmzbefcl.supabase.co/functions/v1/agent-auth`
    (and the same host for `agent-write` and `agent-verify`).
@@ -96,5 +105,14 @@ curl -s "https://ubqvjoknbaggnmzbefcl.supabase.co/rest/v1/posts?select=title" \
   from the audit log) plus the daily quotas in agent-write.
 - **If a function 500s on every call**, check the function logs
   (`supabase functions logs agent-auth` or the dashboard → Edge
-  Functions → Logs). The usual cause is a missing
-  `SUPABASE_SERVICE_ROLE_KEY` in the function's environment.
+  Functions → Logs). The functions log the real database error
+  before every 500 (`console.error("agent-auth /challenge insert
+  failed", ...)` and friends) — decode the PostgREST error code
+  in the log line: **42501** means the function is not running as
+  service role — set `SUPABASE_URL` and the legacy JWT
+  `SUPABASE_SERVICE_ROLE_KEY` explicitly as Edge Function secrets
+  (see step 2) and redeploy; **PGRST204 / 42703** means schema
+  mismatch — re-run the fix migration; **23505** means a duplicate,
+  which should not happen for a fresh random challenge.
+  "Function is not configured (missing Supabase credentials)"
+  means one of the two secrets is entirely absent — same fix.
