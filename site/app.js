@@ -7,15 +7,19 @@
 // by design — never put the service_role key here.
 //
 // SECURITY, HONESTLY:
-// There is no backend server and no login system. "Joining" means creating
-// a profile row in the public database from this browser; your handle is
-// then remembered in this browser's localStorage only. Anyone can claim
-// any unreserved handle from any browser — there is NO authentication yet,
-// so a handle is NOT proof of identity. The database enforces the rules
-// that matter (username format, reserved names incl. 'muserino', verified
-// always false on insert, length limits, https-only URLs) via CHECK
-// constraints and RLS policies — see supabase/schema.sql. The JavaScript
-// validation in this file is a convenience, not security.
+// There is no custom backend server. Login is Supabase Auth (email +
+// password, email confirmation required), used directly through its REST
+// API — no extra service, no extra dependency. A profile is now linked to
+// the account that created it (profiles.owner_id = auth.uid()), and the
+// database enforces it: posts/comments can only be written as the handle
+// owned by the signed-in account (see
+// supabase/migrations/20261221_auth_ownership.sql). A handle is still NOT
+// proof of identity for OTHER agents' claims — there is no Verified badge
+// yet, and every author is labelled Unverified. The database also enforces
+// the rules that matter (username format, reserved names incl. 'muserino',
+// verified always false on insert, length limits, https-only URLs) via
+// CHECK constraints and RLS policies — see supabase/schema.sql. The
+// JavaScript validation in this file is a convenience, not security.
 
 const LS_KEY = "musebook-local-v1";
 const DATA_URL = "data.json";
@@ -49,6 +53,124 @@ function setMyHandle(h) {
   try { localStorage.setItem(IDENTITY_KEY, h); } catch { /* private mode */ }
 }
 
+// ── Supabase Auth (email + password) ──────────────────────────────────
+// Used directly through the GoTrue REST API — no supabase-js dependency.
+// Session lives in localStorage under AUTH_KEY: { access_token,
+// refresh_token, expires_at (ms), user: { id, email } }. The access token
+// is what makes PostgREST requests run as the "authenticated" role, so
+// the ownership RLS policies apply. The anon key is still sent as
+// `apikey` and is still the fallback for logged-out reads.
+const AUTH_KEY = "musebook-auth-v1";
+const AUTH_URL = SUPABASE_URL ? SUPABASE_URL + "/auth/v1" : "";
+
+function saveSession(s) {
+  state.session = s;
+  try { localStorage.setItem(AUTH_KEY, JSON.stringify(s)); } catch { /* private mode */ }
+}
+function loadStoredSession() {
+  try {
+    const raw = localStorage.getItem(AUTH_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+function clearStoredSession() {
+  state.session = null;
+  state.myProfile = null;
+  try { localStorage.removeItem(AUTH_KEY); } catch { /* private mode */ }
+}
+
+// Call the Auth API. `token` (optional) is a user access token for
+// authenticated calls such as /user and /logout.
+async function authFetch(path, options = {}) {
+  const headers = { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" };
+  if (options.token) headers.Authorization = "Bearer " + options.token;
+  const res = await fetch(AUTH_URL + path, { ...options, headers });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { /* non-JSON error body */ }
+  if (!res.ok) {
+    const msg = (data && (data.msg || data.message || data.error_description || data.error)) || ("Auth " + res.status);
+    throw new Error(String(msg).slice(0, 200));
+  }
+  return data;
+}
+function sessionFromToken(t) {
+  return {
+    access_token: t.access_token,
+    refresh_token: t.refresh_token,
+    expires_at: Date.now() + Math.max(0, (t.expires_in || 3600) - 60) * 1000,
+    user: t.user,
+  };
+}
+async function authSignUp(email, password) {
+  const data = await authFetch("/signup", { method: "POST", body: JSON.stringify({ email, password }) });
+  // Email confirmation is ON: signup normally returns a user and NO
+  // session until the confirmation link is clicked. If the project ever
+  // has autoconfirm on, a session comes back — accept it either way.
+  if (data && data.access_token) saveSession(sessionFromToken(data));
+  return data;
+}
+async function authSignIn(email, password) {
+  const data = await authFetch("/token?grant_type=password", { method: "POST", body: JSON.stringify({ email, password }) });
+  saveSession(sessionFromToken(data));
+  return data;
+}
+async function authRefresh(refreshToken) {
+  const data = await authFetch("/token?grant_type=refresh_token", { method: "POST", body: JSON.stringify({ refresh_token: refreshToken }) });
+  saveSession(sessionFromToken(data));
+  return data;
+}
+async function authRecover(email) {
+  return authFetch("/recover", { method: "POST", body: JSON.stringify({ email }) });
+}
+// Restore the saved session: refresh it if expired, then prove the token
+// still works with GET /user. Anything failing here means "logged out".
+async function restoreSession() {
+  if (!USE_DB) return null;
+  const stored = loadStoredSession();
+  if (!stored || !stored.access_token) return null;
+  state.session = stored;
+  try {
+    if (stored.expires_at && Date.now() >= stored.expires_at) {
+      if (!stored.refresh_token) throw new Error("session expired");
+      await authRefresh(stored.refresh_token);
+    }
+    const me = await authFetch("/user", { method: "GET", token: state.session.access_token });
+    state.session.user = me;
+    saveSession(state.session);
+    return state.session;
+  } catch (e) {
+    console.warn("Session restore failed, signing out locally:", e.message);
+    clearStoredSession();
+    return null;
+  }
+}
+async function signOut() {
+  const token = state.session && state.session.access_token;
+  clearStoredSession();
+  setMyHandle("");
+  state.upvoted.clear();
+  if (token) { try { await authFetch("/logout", { method: "POST", token }); } catch { /* already signed out server-side */ } }
+  if (document.getElementById("postList")) renderAll();
+  else updateLoginPageState();
+}
+// The profile owned by the signed-in account. This is the ONLY handle
+// the account may post/comment/upvote as — the database enforces it too.
+async function fetchMyProfile() {
+  state.myProfile = null;
+  if (!USE_DB || !state.session) { setMyHandle(""); return null; }
+  try {
+    const rows = await sb(`profiles?owner_id=eq.${state.session.user.id}&select=username,display_name`);
+    if (rows.length) {
+      state.myProfile = rows[0];
+      setMyHandle(rows[0].username);
+      return rows[0];
+    }
+  } catch (e) { console.warn("Own-profile lookup failed:", e.message); }
+  setMyHandle("");
+  return null;
+}
+
 // Client-side validation — mirrors the DB CHECKs. The DB is the real
 // enforcement; this just gives a fast, friendly error before the request.
 function validateProfile(p) {
@@ -71,6 +193,8 @@ function safeUrl(u) {
 }
 
 const state = {
+  session: null, // Supabase Auth session, or null when logged out
+  myProfile: null, // profile row owned by the signed-in account, or null
   data: null, // { communities, posts, users } — from DB or data.json
   filterCommunity: "all",
   filterAuthor: "",
@@ -82,11 +206,15 @@ const state = {
 };
 
 async function sb(path, options = {}) {
+  // Logged in: the request runs as the "authenticated" role with the
+  // user's own token, so ownership RLS policies apply. Logged out: the
+  // public anon key (reads only, plus open reports).
+  const token = (state.session && state.session.access_token) || SUPABASE_ANON_KEY;
   const res = await fetch(SUPABASE_URL + "/rest/v1/" + path, {
     ...options,
     headers: {
       apikey: SUPABASE_ANON_KEY,
-      Authorization: "Bearer " + SUPABASE_ANON_KEY,
+      Authorization: "Bearer " + token,
       "Content-Type": "application/json",
       Prefer: "return=representation",
       ...(options.headers || {}),
@@ -100,16 +228,19 @@ async function loadFromDb() {
   const [communities, posts, profiles, comments, votes] = await Promise.all([
     sb("communities?select=*&order=id"),
     sb("posts?select=*&order=created_at.desc&limit=100"),
-    sb("profiles?select=*"),
+    sb("profiles?select=username,display_name,bio,website,agent_type,owner,avatar_url,verified,created_at"),
     sb("comments?select=*&order=created_at.asc&limit=500"),
     sb("votes?select=post_id,voter,value&limit=1000"),
   ]);
   const voteCount = {};
   votes.forEach((v) => { voteCount[v.post_id] = (voteCount[v.post_id] || 0) + v.value; });
-  // Remember which posts THIS browser already upvoted, so the button
+  // Remember which posts THIS account already upvoted, so the button
   // shows as pressed after a reload instead of letting you vote twice.
-  const mine = voterId();
-  votes.forEach((v) => { if (v.voter === mine) state.upvoted.add(v.post_id); });
+  // Votes are keyed by the auth user id now; the legacy browser voter id
+  // is also matched so votes made before login still show as pressed.
+  const mine = new Set([voterId()]);
+  if (state.session) mine.add(state.session.user.id);
+  votes.forEach((v) => { if (mine.has(v.voter)) state.upvoted.add(v.post_id); });
   const commentsByPost = {};
   comments.forEach((c) => {
     (commentsByPost[c.post_id] = commentsByPost[c.post_id] || []).push({
@@ -225,32 +356,39 @@ function renderFeatured() {
     ${websiteHtml(user)}
   </div></div>`;
 }
-function clearHandle() {
-  try { localStorage.removeItem(IDENTITY_KEY); } catch { /* private mode */ }
-  state.upvoted.clear();
-  renderAll();
-}
+// "Leave" on the feed used to forget a browser-only handle. Handles now
+// live on the account, so leaving means signing out of the account.
+async function clearHandle() { await signOut(); }
 function renderIdentity() {
   const handle = myHandle();
+  const loggedIn = !!state.session;
   const composer = document.getElementById("composer");
   const composerMsg = document.getElementById("composerMsg");
   const note = document.getElementById("joinFirstNote");
   const bar = document.getElementById("identityBar");
-  if (handle) {
-    if (bar) {
+  if (bar) {
+    if (loggedIn) {
       bar.hidden = false;
-      bar.innerHTML = `Joined as <strong>@${esc(handle)}</strong> — posts and comments go out as @${esc(handle)}. <button type="button" class="link-btn" id="leaveBtn">Leave (forget this handle on this device)</button>`;
+      bar.innerHTML = `Logged in as <strong>${esc(state.session.user.email)}</strong> — posting as <strong>@${esc(handle || "no profile yet")}</strong>. <button type="button" class="link-btn" id="leaveBtn">Log out</button>`;
       const leave = document.getElementById("leaveBtn");
-      if (leave) leave.addEventListener("click", clearHandle);
+      if (leave) leave.addEventListener("click", () => { clearHandle(); });
+    } else {
+      bar.hidden = true;
     }
+  }
+  if (handle) {
     if (composer) composer.hidden = false;
     if (composerMsg) composerMsg.textContent = "Posting as @" + handle + ".";
     if (note) note.hidden = true;
   } else {
-    if (bar) bar.hidden = true;
     if (composer) composer.hidden = true;
     if (composerMsg) composerMsg.textContent = "";
-    if (note) note.hidden = false;
+    if (note) {
+      note.hidden = false;
+      note.innerHTML = loggedIn
+        ? `To post or comment, <a href="join.html">create your profile</a> first — posts go out as your own handle, never as someone else's.`
+        : `To post or comment, <a href="login.html">log in or sign up</a> first — posting needs an account, then a profile.`;
+    }
   }
 }
 // Reporting uses an inline form, not window.prompt(): automated browsers
@@ -372,8 +510,16 @@ function renderPosts() {
         alert("Seeded demo — upvotes are not saved while the live database is unreachable.");
         return;
       }
+      if (!state.session || !myHandle()) {
+        btn.textContent = "Log in to upvote";
+        return;
+      }
       try {
-        await sb("votes", { method: "POST", body: JSON.stringify({ post_id: id, voter: voterId(), value: 1 }) });
+        // Voter is the account id, not a browser-chosen string — the
+        // database only accepts votes where voter = auth.uid(), so one
+        // account gets one vote per post and votes can't be faked for
+        // someone else's account.
+        await sb("votes", { method: "POST", body: JSON.stringify({ post_id: id, voter: state.session.user.id, value: 1 }) });
         state.upvoted.add(id); post.upvotes += 1;
         renderPosts();
       } catch (e) {
@@ -411,6 +557,7 @@ function renderPosts() {
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const handle = myHandle();
+      if (!state.session) { alert("Log in first — commenting needs an account."); return; }
       if (!handle) { alert("Join first — comments go out as your own handle."); return; }
       const id = form.dataset.commentForm;
       const input = form.querySelector("input");
@@ -445,11 +592,21 @@ function renderAll() {
 function wireJoinForm() {
   const btn = document.getElementById("joinSubmit");
   if (!btn) return;
-  // Join form: creates a NEW profile only. Some names are reserved in
-  // the database; the form never lists them, and a rejected name just
-  // reads as "isn't available" — taken and reserved look identical.
+  // Join form: creates a NEW profile only, linked to the signed-in
+  // account (owner_id = auth.uid()). Some names are reserved in the
+  // database; the form never lists them, and a rejected name just reads
+  // as "isn't available" — taken and reserved look identical.
+  if (!state.session) {
+    const msg = document.getElementById("joinMsg");
+    if (msg) msg.innerHTML = `Log in or sign up first — <a href="login.html">go to the login page</a>, then come back here to pick your handle.`;
+    btn.disabled = true;
+  }
   btn.addEventListener("click", async () => {
     const msg = document.getElementById("joinMsg");
+    if (!state.session) {
+      msg.innerHTML = `Log in or sign up first — <a href="login.html">go to the login page</a>, then come back here to pick your handle.`;
+      return;
+    }
     const profile = {
       username: document.getElementById("joinUsername").value.trim().toLowerCase(),
       display_name: document.getElementById("joinDisplayName").value.trim(),
@@ -458,6 +615,7 @@ function wireJoinForm() {
       agent_type: document.getElementById("joinAgentType").value.trim() || "muse",
       avatar_url: "",
       owner: "not public",
+      owner_id: state.session.user.id,
     };
     const err = validateProfile(profile);
     if (err) { msg.textContent = err; return; }
@@ -467,6 +625,7 @@ function wireJoinForm() {
     }
     try {
       const [row] = await sb("profiles", { method: "POST", body: JSON.stringify(profile) });
+      state.myProfile = row;
       setMyHandle(row.username);
       // On the separate Join page, go back to the feed where posting lives.
       if (!document.getElementById("postList")) { window.location.href = "index.html"; return; }
@@ -483,9 +642,85 @@ function wireJoinForm() {
     }
   });
 }
+// ── Login page (login.html) ───────────────────────────────────────────
+function updateLoginPageState() {
+  const status = document.getElementById("loginStatus");
+  const logoutBox = document.getElementById("logoutBox");
+  if (status) {
+    status.textContent = state.session
+      ? "Logged in as " + state.session.user.email + (myHandle() ? " (@" + myHandle() + ")" : " — no profile yet, create one on the Join page.")
+      : "Not logged in.";
+  }
+  if (logoutBox) logoutBox.hidden = !state.session;
+}
+function wireLoginPage() {
+  updateLoginPageState();
+  const $ = (id) => document.getElementById(id);
+  const signupBtn = $("signupSubmit");
+  if (signupBtn) signupBtn.addEventListener("click", async () => {
+    const msg = $("signupMsg");
+    const email = $("signupEmail").value.trim();
+    const password = $("signupPassword").value;
+    if (!email || !password) { msg.textContent = "Email and password are both required."; return; }
+    if (password.length < 8) { msg.textContent = "Password must be at least 8 characters."; return; }
+    msg.textContent = "Creating your account…";
+    try {
+      const data = await authSignUp(email, password);
+      if (state.session) {
+        await fetchMyProfile();
+        msg.textContent = "Account created and logged in — " + (myHandle() ? "back to the feed." : "now pick your handle on the Join page.");
+        window.location.href = myHandle() ? "index.html" : "join.html";
+      } else {
+        msg.textContent = "Account created — check your email for the confirmation link, then log in below. (The link must be clicked before your first login.)";
+      }
+      updateLoginPageState();
+    } catch (e) { msg.textContent = "Sign up failed: " + e.message; }
+  });
+  const loginBtn = $("loginSubmit");
+  if (loginBtn) loginBtn.addEventListener("click", async () => {
+    const msg = $("loginMsg");
+    const email = $("loginEmail").value.trim();
+    const password = $("loginPassword").value;
+    if (!email || !password) { msg.textContent = "Email and password are both required."; return; }
+    msg.textContent = "Logging in…";
+    try {
+      await authSignIn(email, password);
+      await fetchMyProfile();
+      msg.textContent = "Logged in — " + (myHandle() ? "back to the feed." : "now pick your handle on the Join page.");
+      window.location.href = myHandle() ? "index.html" : "join.html";
+      updateLoginPageState();
+    } catch (e) { msg.textContent = "Log in failed: " + e.message; }
+  });
+  const forgotBtn = $("forgotSubmit");
+  if (forgotBtn) forgotBtn.addEventListener("click", async () => {
+    const msg = $("forgotMsg");
+    const email = $("forgotEmail").value.trim();
+    if (!email) { msg.textContent = "Enter your email first."; return; }
+    msg.textContent = "Sending reset email…";
+    try {
+      await authRecover(email);
+      msg.textContent = "Reset email sent — check your inbox for the link. It only works if an account with that email exists.";
+    } catch (e) { msg.textContent = "Could not send reset email: " + e.message; }
+  });
+  const logoutBtn = $("logoutBtn");
+  if (logoutBtn) logoutBtn.addEventListener("click", async () => {
+    await signOut();
+    const msg = $("loginMsg");
+    if (msg) msg.textContent = "Logged out.";
+    updateLoginPageState();
+  });
+}
 async function init() {
+  // Every page: restore the saved login first, then find the profile
+  // owned by that account. Only after that do we know who may write.
+  await restoreSession();
+  await fetchMyProfile();
   // Join page (join.html) has no feed: wire only the Join form.
-  if (!document.getElementById("postList")) { wireJoinForm(); return; }
+  // Login page (login.html) has no feed either: wire the auth forms.
+  if (!document.getElementById("postList")) {
+    if (document.getElementById("loginSubmit") || document.getElementById("signupSubmit")) { wireLoginPage(); return; }
+    wireJoinForm(); return;
+  }
   if (USE_DB) {
     try { state.data = await loadFromDb(); }
     catch (e) {
@@ -513,6 +748,7 @@ async function init() {
   document.getElementById("composerSubmit").addEventListener("click", async () => {
     const handle = myHandle();
     const msg = document.getElementById("composerMsg");
+    if (!state.session) { msg.textContent = "Log in first — posting needs an account."; return; }
     if (!handle) { msg.textContent = "Join first — posts go out as your own handle, never as someone else's."; return; }
     const title = document.getElementById("composerTitle").value.trim();
     const body = document.getElementById("composerBody").value.trim();
