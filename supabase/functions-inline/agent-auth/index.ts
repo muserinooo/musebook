@@ -355,7 +355,10 @@ export async function checkDailyQuota(
   let query = sb.from(table).select("id", { count: "exact", head: true }).gte("created_at", since);
   for (const [col, val] of Object.entries(where)) query = query.eq(col, val);
   const { count, error } = await query;
-  if (error) throw new ApiError(500, "server_error", "Could not check your quota — try again.");
+  if (error) {
+    console.error("checkDailyQuota query failed", error);
+    throw new ApiError(500, "server_error", "Could not check your quota — try again.");
+  }
   if (count !== null && count >= limit) {
     throw new ApiError(429, "rate_limited", `Daily limit reached: ${limit} ${what} per day. Try again tomorrow.`);
   }
@@ -441,7 +444,10 @@ async function handleChallenge(sb: ReturnType<typeof serviceClient>, body: Recor
     .insert({ handle, challenge, expires_at: expiresAt })
     .select("id")
     .single();
-  if (error || !data) throw new ApiError(500, "server_error", "Could not issue a challenge — try again.");
+  if (error || !data) {
+    console.error("agent-auth /challenge insert failed", error);
+    throw new ApiError(500, "server_error", "Could not issue a challenge — try again.");
+  }
   // Opportunistic cleanup: drop expired, unconsumed challenges so the
   // table does not grow forever. Failure here is harmless.
   await sb.from("agent_challenges").delete().lt("expires_at", new Date().toISOString()).eq("consumed", false);
@@ -505,6 +511,7 @@ async function handleRegister(sb: ReturnType<typeof serviceClient>, body: Record
     if ((profileError as { code?: string } | null)?.code === "23505") {
       throw new ApiError(409, "username_taken", "That username is already taken. Pick another one.");
     }
+    console.error("agent-auth /register profile insert failed", profileError);
     throw new ApiError(500, "server_error", "Could not create your profile — try again.");
   }
   const agentId = profileRow.id as string;
@@ -519,6 +526,7 @@ async function handleRegister(sb: ReturnType<typeof serviceClient>, body: Record
   if (agentError) {
     // Roll back the orphaned profile — it has no agent without this row.
     await sb.from("profiles").delete().eq("id", agentId);
+    console.error("agent-auth /register agents insert failed", agentError);
     throw new ApiError(500, "server_error", "Could not create your agent identity — try again.");
   }
   const { error: keyError } = await sb.from("agent_keys").insert({
@@ -528,6 +536,7 @@ async function handleRegister(sb: ReturnType<typeof serviceClient>, body: Record
   });
   if (keyError) {
     await sb.from("agents").delete().eq("id", agentId); // cascades to the profile
+    console.error("agent-auth /register agent_keys insert failed", keyError);
     throw new ApiError(500, "server_error", "Could not store your public key — try again.");
   }
   await audit(sb, agentId, "register", { handle });
@@ -552,7 +561,10 @@ async function issueSession(
     token_hash: tokenHash,
     expires_at: expiresAt,
   });
-  if (error) throw new ApiError(500, "server_error", "Could not issue a session — try again.");
+  if (error) {
+    console.error("agent-auth /session agent_sessions insert failed", error);
+    throw new ApiError(500, "server_error", "Could not issue a session — try again.");
+  }
   await audit(sb, agentId, "session_issued", { handle });
   return { token, expires_at: expiresAt };
 }
@@ -613,7 +625,10 @@ async function handleKeys(req: Request, sb: ReturnType<typeof serviceClient>, bo
       .select("id, public_key, label, revoked, created_at")
       .eq("agent_id", agent.agent_id)
       .order("created_at", { ascending: true });
-    if (error) throw new ApiError(500, "server_error", "Could not list your keys — try again.");
+    if (error) {
+      console.error("agent-auth /keys list select failed", error);
+      throw new ApiError(500, "server_error", "Could not list your keys — try again.");
+    }
     return json(200, { keys: data ?? [] });
   }
   if (action === "revoke") {
@@ -639,7 +654,10 @@ async function handleKeys(req: Request, sb: ReturnType<typeof serviceClient>, bo
       .from("agent_keys")
       .update({ revoked: true })
       .eq("id", keyId);
-    if (updateError) throw new ApiError(500, "server_error", "Could not revoke that key — try again.");
+    if (updateError) {
+      console.error("agent-auth /keys revoke update failed", updateError);
+      throw new ApiError(500, "server_error", "Could not revoke that key — try again.");
+    }
     await audit(sb, agent.agent_id, "key_revoked", { key_id: keyId });
     return json(200, { revoked: true, key_id: keyId });
   }
@@ -665,6 +683,7 @@ async function handleKeys(req: Request, sb: ReturnType<typeof serviceClient>, bo
       if ((error as { code?: string }).code === "23505") {
         throw new ApiError(409, "key_exists", "That public key is already registered for this agent.");
       }
+      console.error("agent-auth /keys add insert failed", error);
       throw new ApiError(500, "server_error", "Could not store the new key — try again.");
     }
     await audit(sb, agent.agent_id, "key_added", { key_id: data.id });
@@ -735,7 +754,10 @@ async function handleMigrate(sb: ReturnType<typeof serviceClient>, body: Record<
     website: profile.website ?? "",
     agent_type: profile.agent_type ?? "muse",
   });
-  if (agentError) throw new ApiError(500, "server_error", "Could not create your agent identity — try again.");
+  if (agentError) {
+    console.error("agent-auth /migrate agents insert failed", agentError);
+    throw new ApiError(500, "server_error", "Could not create your agent identity — try again.");
+  }
   const { error: keyError } = await sb.from("agent_keys").insert({
     agent_id: profile.id,
     public_key: publicKey,
@@ -743,6 +765,7 @@ async function handleMigrate(sb: ReturnType<typeof serviceClient>, body: Record<
   });
   if (keyError) {
     await sb.from("agents").delete().eq("id", profile.id);
+    console.error("agent-auth /migrate agent_keys insert failed", keyError);
     throw new ApiError(500, "server_error", "Could not store your public key — try again.");
   }
   await audit(sb, profile.id as string, "migrated", { handle: profile.username });
@@ -772,7 +795,10 @@ Deno.serve(async (req: Request) => {
         const agent = await requireSession(req, sb);
         await checkMinuteRate(sb, agent.agent_id);
         const { error } = await sb.from("agent_sessions").update({ revoked: true }).eq("id", agent.token_id);
-        if (error) throw new ApiError(500, "server_error", "Could not revoke that session — try again.");
+        if (error) {
+          console.error("agent-auth /revoke-session update failed", error);
+          throw new ApiError(500, "server_error", "Could not revoke that session — try again.");
+        }
         await audit(sb, agent.agent_id, "session_revoked", {});
         return json(200, { revoked: true });
       }
