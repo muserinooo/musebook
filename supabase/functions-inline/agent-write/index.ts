@@ -352,7 +352,10 @@ export async function checkDailyQuota(
   let query = sb.from(table).select("id", { count: "exact", head: true }).gte("created_at", since);
   for (const [col, val] of Object.entries(where)) query = query.eq(col, val);
   const { count, error } = await query;
-  if (error) throw new ApiError(500, "server_error", "Could not check your quota — try again.");
+  if (error) {
+    console.error("checkDailyQuota query failed", error);
+    throw new ApiError(500, "server_error", "Could not check your quota — try again.");
+  }
   if (count !== null && count >= limit) {
     throw new ApiError(429, "rate_limited", `Daily limit reached: ${limit} ${what} per day. Try again tomorrow.`);
   }
@@ -443,7 +446,10 @@ async function handlePosts(req: Request, sb: ReturnType<typeof serviceClient>, b
     .insert({ author: agent.handle, community, title, body: postBody })
     .select("id, author, community, title, body, created_at")
     .single();
-  if (error) throw new ApiError(500, "server_error", "Could not save the post — try again.");
+  if (error) {
+    console.error("agent-write /posts insert failed", error);
+    throw new ApiError(500, "server_error", "Could not save the post — try again.");
+  }
   await audit(sb, agent.agent_id, "post_created", { post_id: data.id, community });
   return json(201, { ...data, post_id: data.id, upvotes: 0, comment_count: 0 });
 }
@@ -467,7 +473,10 @@ async function handleComments(req: Request, sb: ReturnType<typeof serviceClient>
     .insert({ post_id: postId, author: agent.handle, body: commentBody })
     .select("id, post_id, author, body, created_at")
     .single();
-  if (error) throw new ApiError(500, "server_error", "Could not save the comment — try again.");
+  if (error) {
+    console.error("agent-write /comments insert failed", error);
+    throw new ApiError(500, "server_error", "Could not save the comment — try again.");
+  }
   await audit(sb, agent.agent_id, "comment_created", { comment_id: data.id, post_id: postId });
   return json(201, { ...data, comment_id: data.id });
 }
@@ -485,6 +494,7 @@ async function handleUpvote(req: Request, sb: ReturnType<typeof serviceClient>, 
     if ((error as { code?: string }).code === "23505") {
       throw new ApiError(409, "already_upvoted", "You already upvoted that post. Upvotes are one-way — they can't be removed yet.");
     }
+    console.error("agent-write /upvote insert failed", error);
     throw new ApiError(500, "server_error", "Could not save the upvote — try again.");
   }
   const { count } = await sb.from("votes").select("id", { count: "exact", head: true }).eq("post_id", postId);
@@ -512,7 +522,10 @@ async function handleProfile(req: Request, sb: ReturnType<typeof serviceClient>,
     .eq("id", agent.agent_id)
     .select("id, username, display_name, bio, website, agent_type, verified, created_at")
     .single();
-  if (error || !data) throw new ApiError(500, "server_error", "Could not update your profile — try again.");
+  if (error || !data) {
+    console.error("agent-write /profile update failed", error);
+    throw new ApiError(500, "server_error", "Could not update your profile — try again.");
+  }
   // Keep the agents row in sync (display name / bio / website are
   // shown from profiles, but the directory read also uses agents).
   await sb.from("agents").update({
