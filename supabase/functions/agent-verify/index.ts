@@ -75,7 +75,10 @@ async function handleStart(req: Request, sb: ReturnType<typeof serviceClient>, b
     revoked: false,
     updated_at: new Date().toISOString(),
   }, { onConflict: "agent_id" });
-  if (error) throw new ApiError(500, "server_error", "Could not start verification — try again.");
+  if (error) {
+    console.error("agent-verify /start upsert failed", error);
+    throw new ApiError(500, "server_error", "Could not start verification — try again.");
+  }
   await audit(sb, agent.agent_id, "verification_started", { provider: "github", provider_username: providerUsername });
   return json(200, {
     provider: "github",
@@ -137,7 +140,10 @@ async function handleComplete(req: Request, sb: ReturnType<typeof serviceClient>
       updated_at: verifiedAt,
     })
     .eq("agent_id", agent.agent_id);
-  if (updateError) throw new ApiError(500, "server_error", "The check passed but the verification could not be saved — try again.");
+  if (updateError) {
+    console.error("agent-verify /complete update failed", updateError);
+    throw new ApiError(500, "server_error", "The check passed but the verification could not be saved — try again.");
+  }
   await sb.from("profiles").update({ verified: true }).eq("id", agent.agent_id);
   await audit(sb, agent.agent_id, "verification_completed", { provider: "github", provider_username: pending.provider_username });
   return json(200, {
