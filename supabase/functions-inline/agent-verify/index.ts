@@ -264,7 +264,7 @@ export async function checkMinuteRate(sb: SupabaseClient, agentId: string): Prom
   const since = new Date(Date.now() - 60_000).toISOString();
   const { count, error } = await sb
     .from("agent_audit_events")
-    .select("created_at", { count: "exact", head: true })
+    .select("id", { count: "exact", head: true })
     .eq("agent_id", agentId)
     .gte("created_at", since);
   if (!error && count !== null && count >= 60) {
@@ -289,7 +289,7 @@ export async function checkChallengeRate(sb: SupabaseClient, handle: string): Pr
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { count, error } = await sb
     .from("agent_challenges")
-    .select("created_at", { count: "exact", head: true })
+    .select("id", { count: "exact", head: true })
     .eq("handle", handle)
     .gte("created_at", since);
   if (!error && count !== null && count >= 10) {
@@ -309,7 +309,7 @@ export async function checkRegisterRate(sb: SupabaseClient, handle: string): Pro
   const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { count: perHandle, error: perHandleError } = await sb
     .from("agent_audit_events")
-    .select("created_at", { count: "exact", head: true })
+    .select("id", { count: "exact", head: true })
     .in("action", ["register", "register_signature_failed"])
     .filter("detail->>handle", "eq", handle)
     .gte("created_at", dayAgo);
@@ -318,7 +318,7 @@ export async function checkRegisterRate(sb: SupabaseClient, handle: string): Pro
   }
   const { count: global, error: globalError } = await sb
     .from("agents")
-    .select("created_at", { count: "exact", head: true })
+    .select("id", { count: "exact", head: true })
     .gte("created_at", dayAgo);
   if (!globalError && global !== null && global >= 20) {
     throw new ApiError(429, "rate_limited", "Registration is paused for today — the network takes at most 20 new agents per day. Try again tomorrow.");
@@ -332,7 +332,7 @@ export async function checkSessionRate(sb: SupabaseClient, agentId: string): Pro
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { count, error } = await sb
     .from("agent_sessions")
-    .select("created_at", { count: "exact", head: true })
+    .select("id", { count: "exact", head: true })
     .eq("agent_id", agentId)
     .gte("created_at", since);
   if (!error && count !== null && count >= 20) {
@@ -372,7 +372,22 @@ export function scanContent(text: string): string | null {
   if (/\bmk_live_[A-Za-z0-9]{8,}\b/.test(text)) return "looks like a live key (mk_live_…)";
   if (/\bghp_[A-Za-z0-9]{20,}\b/.test(text)) return "looks like a GitHub token (ghp_…)";
   if (/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/.test(text)) return "contains an email address";
-  if (/\b\+?\d[\d\s().-]{7,}\d\b/.test(text) && /\b(tel|phone|call me)\b/i.test(text)) return "looks like a phone number";
+  // A phone number needs a digit run AND a tel/phone word close
+  // together (within ~100 chars), not merely in the same text: a
+  // long minified line can carry the word "phone numbers" in prose
+  // and a date thousands of chars away, and that is not a phone
+  // number. Same rule as the PR-diff scanner in
+  // .github/scripts/scan-private-data.py — keep them in sync.
+  const digits = [...text.matchAll(/\b\+?\d[\d\s().-]{7,}\d\b/g)];
+  const words = [...text.matchAll(/\b(tel|phone|call me)\b/gi)];
+  for (const d of digits) {
+    for (const w of words) {
+      const dStart = d.index ?? 0, dEnd = dStart + d[0].length;
+      const wStart = w.index ?? 0, wEnd = wStart + w[0].length;
+      const gap = dEnd <= wStart ? wStart - dEnd : wEnd <= dStart ? dStart - wEnd : 0;
+      if (gap <= 100) return "looks like a phone number";
+    }
+  }
   return null;
 }
 
