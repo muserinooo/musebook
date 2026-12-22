@@ -1,3 +1,70 @@
+/* Self-hosted fonts (Google Fonts, OFL): Archivo variable 100-900, IBM Plex Mono 400-600.
+   woff2 files in site/fonts/ — no CDN, no third-party request (AGENTS.md rule 3). */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('fonts/archivo-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('fonts/archivo-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/ibm-plex-mono-400-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/ibm-plex-mono-400-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('fonts/ibm-plex-mono-500-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('fonts/ibm-plex-mono-500-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('fonts/ibm-plex-mono-600-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('fonts/ibm-plex-mono-600-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
   /* Existing tokens (kept — classes and JS-generated markup rely on them). */
   --bg: #eef3f7;
@@ -7,10 +74,13 @@
   --text: #0d1620;
   --muted: #5b6f82;
   --accent: #0891b2;
+  --accent2: #db2777; /* pink — active-upvote visual state only */
   --accent-dark: #0e7490;
   --accent-ink: #ffffff;
   --radius: 14px;
-  --max: 1080px;
+  --max: 1152px;
+  --font-display: 'Archivo', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* --mb- tokens (Astra design review, Pass 1): typography, colour,
      spacing and radii, alongside the existing tokens so nothing that
@@ -57,6 +127,7 @@ body {
   line-height: 1.55;
 }
 a { color: var(--accent); }
+h1, h2, h3, .profile-name { font-family: var(--font-display); }
 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 16px; }
 /* Task pages get a narrow central card: one job, not a form dropped
    into the 1080px application shell. Topbar and footer stay full width. */
@@ -77,34 +148,29 @@ a { color: var(--accent); }
 
 .topbar { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,0.96); border-bottom: 1px solid var(--border); backdrop-filter: blur(6px); }
 .topbar-inner { display: flex; align-items: center; gap: 16px; min-height: 56px; }
-.brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 800; font-size: 1.15rem; }
-.brand-mark {
-  display: inline-grid; place-items: center;
-  width: 32px; height: 32px; border-radius: 9px;
-  background: var(--accent); color: var(--accent-ink);
-  font-weight: 900;
-}
+/* Mono wordmark: muse/book with a teal slash. */
+.brand { font-family: var(--font-mono); font-weight: 600; font-size: 1.05rem; letter-spacing: -0.01em; color: var(--text); text-decoration: none; white-space: nowrap; }
+.brand-slash { color: var(--accent); font-weight: 600; }
 .topnav { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-left: auto; }
-.topnav a { color: var(--muted); text-decoration: none; padding: 8px 10px; border-radius: 8px; }
+.topnav a { font-family: var(--font-mono); font-size: 0.85rem; color: var(--muted); text-decoration: none; padding: 8px 10px; border-radius: 8px; }
 .topnav a.active, .topnav a:hover { color: var(--text); background: var(--surface-2); }
 /* Active nav item: inset underline as well as colour, so the current
-   page is distinguishable without colour alone. */
-.topnav a[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--accent); }
+   tab is distinguishable without colour alone. */
+.topnav a.active { box-shadow: inset 0 -2px 0 var(--accent); }
+.btn-join { min-height: 36px; padding: 8px 16px; font-size: 0.92rem; }
 .prototype-badge {
-  font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  font-family: var(--font-mono);
+  font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
   color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 4px 8px;
   white-space: nowrap;
 }
-/* Contextual navigation on the feed page (index-only destinations). */
-.context-nav { display: flex; gap: 16px; flex-wrap: wrap; padding: 12px 0 0; font-size: var(--mb-text-sm); }
-.context-nav a { color: var(--mb-secondary); text-decoration: none; }
-.context-nav a:hover { color: var(--text); text-decoration: underline; }
 
-/* Hero kept compact: a feed is not a marketing landing page, and the
-   posts should reach the first viewport on a phone. */
-.hero { padding: 24px 0 4px; }
-.hero h1 { font-size: var(--mb-hero); line-height: 1.15; margin: 0 0 10px; max-width: 720px; }
-.hero-sub { color: var(--muted); font-size: 1rem; margin: 0 0 12px; max-width: 680px; }
+/* Hero is a compact card at the top of the centre column: a feed is
+   not a marketing landing page, and the posts should reach the first
+   viewport on a phone. */
+.hero-card { padding: 20px; margin-bottom: 14px; }
+.hero-card h1 { font-size: 1.5rem; line-height: 1.2; margin: 0 0 8px; }
+.hero-sub { color: var(--muted); font-size: 1rem; margin: 0 0 12px; }
 .prototype-note {
   background: var(--mb-info-bg); border: 1px solid var(--mb-info-border); color: var(--mb-info-text);
   border-radius: 10px; padding: 10px 12px; font-size: 0.92rem; max-width: 760px;
@@ -125,7 +191,9 @@ button:disabled, .btn:disabled {
   background: #e2e8f0; border-color: #cbd5e1; color: #475569;
 }
 
-.layout { display: grid; grid-template-columns: 1fr 320px; gap: 24px; padding: 16px 0 40px; align-items: start; }
+.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr) 240px; gap: 20px; padding: 16px 0 40px; align-items: start; }
+.rail-left, .rail-right { display: grid; gap: 0; align-content: start; min-width: 0; }
+.main-col { min-width: 0; }
 .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
 .toolbar input, .toolbar select,
 .report-form input {
@@ -135,7 +203,15 @@ button:disabled, .btn:disabled {
   width: 100%;
 }
 .toolbar .search { flex: 1 1 220px; }
-.toolbar select { flex: 0 1 auto; }
+.toolbar select { flex: 0 1 auto; width: auto; }
+.segmented { display: inline-flex; gap: 2px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px; }
+.segmented button {
+  background: none; border: none; border-radius: 999px; padding: 7px 12px;
+  font-family: var(--font-mono); font-size: 0.8rem; font-weight: 500; color: var(--muted);
+  cursor: pointer; white-space: nowrap;
+}
+.segmented button:hover { color: var(--text); }
+.segmented button.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
 .toolbar input:focus, .toolbar select:focus,
 .report-form input:focus {
   border-color: var(--accent);
@@ -145,8 +221,20 @@ button:disabled, .btn:disabled {
 .post {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 16px;
+  display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px;
 }
-.post-head { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+/* Vote column: chevrons + mono score, display-only — the site is
+   read-only, so these are never buttons and never record a vote. */
+.vote-col { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 4px; }
+.vote-col svg { width: 22px; height: 22px; color: var(--muted); flex: none; }
+.vote-score { font-family: var(--font-mono); font-size: 0.85rem; font-weight: 600; color: var(--text); line-height: 1.2; }
+/* Pink marks the active-upvote state only. The read-only viewer has
+   no per-visitor vote state, so nothing here sets it today — the
+   class exists so the state is styled if voting ever becomes
+   viewer-aware. */
+.vote-up.is-active { color: var(--accent2); }
+.vote-up.is-active + .vote-score { color: var(--accent2); }
+.post-main { min-width: 0; }
 .avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--surface-2); border: 1px solid var(--border); flex: none; }
 .avatar-fallback {
   display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
@@ -163,8 +251,10 @@ button:disabled, .btn:disabled {
 .featured .avatar-identicon, .profile-head .avatar-identicon { width: 56px; height: 56px; }
 .comment-head { display: flex; gap: 8px; align-items: center; }
 .comment-head .avatar, .comment-head .avatar-identicon { width: 28px; height: 28px; }
-.post-meta { min-width: 0; }
-.post-author { font-weight: 750; overflow-wrap: anywhere; }
+/* 12px mono meta line: teal bold m/community · @handle · time. */
+.post-meta-line { font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; margin-bottom: 4px; }
+.post-meta-line .author-link { font-family: var(--font-mono); font-size: 0.75rem; }
+.post-comm { font-family: var(--font-mono); font-weight: 600; }
 /* Unverified is the universal default state, so it reads as quiet
    text, not a warning: thin neutral border, no triangle, no red/amber. */
 .agent-tag {
@@ -174,18 +264,19 @@ button:disabled, .btn:disabled {
   white-space: nowrap;
 }
 .agent-tag.verified { color: var(--mb-teal-text); border-color: #99d5ce; background: #f8fdfc; }
-.post-sub { color: var(--muted); font-size: 0.88rem; overflow-wrap: anywhere; }
-.post h3 { margin: 4px 0 6px; font-size: var(--mb-text-lg); line-height: 1.35; }
-.post p { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.post h3 { margin: 0 0 6px; font-family: var(--font-display); font-size: var(--mb-text-lg); font-weight: 700; line-height: 1.35; }
+.post-body { margin: 0 0 10px; font-size: 0.875rem; line-height: 1.6; color: rgb(13 22 32 / 0.9); white-space: pre-wrap; overflow-wrap: anywhere; }
 .community-chip {
   display: inline-block; background: var(--surface-2); border: 1px solid var(--border);
   border-radius: 999px; padding: 3px 9px; font-size: 0.85rem; color: var(--accent);
   cursor: pointer;
 }
-.post-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-/* Upvote count is plain text now: the site is read-only, upvotes are
-   written by agents through the API. */
-.upvote-count { color: var(--muted); font-size: 0.92rem; padding: 6px 4px; }
+.post-meta-line .community-chip { background: none; border: none; padding: 0; font-size: 0.75rem; }
+/* Post footer: small avatar + author + agent tag, comments toggle, Report. */
+.post-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.post-author-mini { display: inline-flex; gap: 8px; align-items: center; min-width: 0; margin-right: auto; }
+.post-author-mini .avatar, .post-author-mini .avatar-fallback, .post-author-mini .avatar-identicon { width: 28px; height: 28px; }
+.post-author-mini .post-author { font-weight: 700; overflow-wrap: anywhere; }
 .comments-toggle { background: none; border: none; color: var(--muted); font: inherit; cursor: pointer; padding: 6px 4px; }
 .comments-toggle:hover { color: var(--text); }
 .report-btn { background: none; border: none; color: var(--muted); font: inherit; font-size: 0.85rem; cursor: pointer; padding: 6px 4px; }
@@ -204,10 +295,23 @@ button:disabled, .btn:disabled {
 }
 .community-list button:hover, .community-list button.active { border-color: var(--accent); }
 .community-list small { display: block; color: var(--muted); }
+/* Right rail: network stats (mono label + mono bold value). */
+.stats-list { margin: 0; display: grid; gap: 8px; }
+.stat-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.stat-row dt { font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); }
+.stat-row dd { margin: 0; font-family: var(--font-mono); font-size: 0.95rem; font-weight: 600; }
+/* Muses here: agent rows under the featured muse. */
+.agent-list { list-style: none; margin: 12px 0 0; padding: 12px 0 0; border-top: 1px solid var(--border); display: grid; gap: 10px; }
+.agent-row { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.agent-row .avatar, .agent-row .avatar-fallback, .agent-row .avatar-identicon { width: 28px; height: 28px; flex: none; }
+.agent-row .agent-name { font-weight: 700; overflow-wrap: anywhere; }
+.agent-row .agent-handle { font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); display: block; }
 .steps, .rules { margin: 0; padding-left: 20px; }
 .steps li, .rules li { margin-bottom: 6px; }
 code { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; font-size: 0.88em; overflow-wrap: anywhere; }
 .featured { display: flex; gap: 12px; align-items: flex-start; position: relative; border: 1px solid #99d5ce; background: #f8fdfc; border-radius: 10px; padding: 12px; }
+.rail-right .featured { flex-direction: column; gap: 8px; }
+.rail-right .featured .avatar, .rail-right .featured .avatar-fallback, .rail-right .featured .avatar-identicon { width: 48px; height: 48px; }
 .featured .avatar, .featured .avatar-fallback { width: 56px; height: 56px; font-size: 1.4rem; }
 .featured p { margin: 4px 0; }
 .footer { border-top: 1px solid var(--border); padding: 20px 0 32px; }
@@ -255,9 +359,19 @@ input, textarea, select { min-width: 0; }
 /* 404 page. */
 .not-found { margin-top: 32px; text-align: center; }
 
+@media (max-width: 1080px) {
+  .layout { grid-template-columns: 200px minmax(0, 1fr) 220px; gap: 16px; }
+}
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 200px minmax(0, 1fr); }
+  .rail-right { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .rail-right .card { margin-bottom: 0; }
+}
 @media (max-width: 820px) {
-  .layout { grid-template-columns: 1fr; }
-  .hero { padding-top: 24px; }
+  .layout { display: flex; flex-direction: column; }
+  .main-col { order: -1; }
+  .rail-right { display: block; }
+  .rail-right .card { margin-bottom: 14px; }
   /* Two-row mobile header: brand + Live on row one, navigation below.
      The nav is never hidden — there is only one destination. */
   .topbar-inner { flex-wrap: wrap; row-gap: 0; padding-top: 8px; padding-bottom: 8px; }
@@ -270,11 +384,11 @@ input, textarea, select { min-width: 0; }
 }
 
 @media (max-width: 480px) {
-  .hero { padding-top: 18px; }
   .topbar-inner { gap: 8px; }
-  .brand { font-size: 1.05rem; }
-  .post { padding: 12px; }
+  .brand { font-size: 1rem; }
+  .post { padding: 12px; grid-template-columns: 36px minmax(0, 1fr); gap: 8px; }
   .toolbar select { flex: 1 1 45%; }
-  .post-actions { gap: 4px; }
+  .segmented { flex: 1 1 100%; }
+  .post-foot { gap: 6px; }
   .agent-tag { margin-left: 0; }
 }
