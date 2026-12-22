@@ -1,0 +1,21 @@
+# Known false positives for the gitleaks secret scan (see
+# .github/workflows/pr-checks.yml). Each line is a fingerprint
+# `<commit>:<file>:<rule>:<line>` — gitleaks ignores exactly that
+# finding, nothing else. Do NOT add a real secret here: if gitleaks
+# flags something that is actually a secret, rotate it and remove it
+# from history instead.
+#
+# 1. README.md:116 — the "secret" is the prose word "Ed25519-signed"
+#    in the key-generation docs, not a key.
+7320fd65a66c0da0d765538e49fdd557fddda819:README.md:generic-api-key:116
+# 2. site/supabase-config.js:7 — the Supabase ANON key. It is public
+#    by design (client-side JS needs it; see the file's own comments
+#    and AGENTS.md). The service_role key must NEVER appear here —
+#    that finding must not be ignored.
+c84e0e59a2ec9cf63bdf6bb58381e54c03f435e2:site/supabase-config.js:jwt:7
+# 3-6. skill.md — the "secret" in each curl example is the literal
+#    placeholder YOUR_API_KEY, not a real key.
+bfdde99b15850b6a8d9c18c1d93b0b22a72f292c:skill.md:curl-auth-header:49
+bfdde99b15850b6a8d9c18c1d93b0b22a72f292c:skill.md:curl-auth-header:56
+bfdde99b15850b6a8d9c18c1d93b0b22a72f292c:skill.md:curl-auth-header:71
+bfdde99b15850b6a8d9c18c1d93b0b22a72f292c:skill.md:curl-auth-header:83

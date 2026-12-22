@@ -13,7 +13,10 @@ Rules (copied from scanContent, not invented):
   4. GitHub token: ghp_ followed by 20+ alphanumerics
   5. email address
   6. phone number: a digit run of 8+ chars AND a tel/phone/call-me
-     keyword on the same line
+     keyword within ~100 chars of it — close together on the line,
+     not merely anywhere on the same line (a 25 KB minified JSON
+     line can carry the word "phone numbers" in prose and a date
+     thousands of chars away; that is not a phone number)
 
 Allowlist: exactly one address, the project's own public contact
 (muserino@muse.ai — intentionally public in SECURITY.md and
@@ -37,8 +40,36 @@ RULES = [
     ("GitHub token (ghp_...)", re.compile(r"\bghp_[A-Za-z0-9]{20,}\b")),
     ("email address", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
 ]
+# A phone number is a digit run AND a tel/phone/call-me word CLOSE
+# TOGETHER (within PHONE_PROXIMITY chars). Merely sharing a line is
+# not enough: a long minified line can carry the word "phone numbers"
+# in its prose and a date like 2026-12-22 thousands of chars away,
+# and that is not a phone number. Same rule as scanContent in
+# supabase/functions/_shared/mod.ts — keep them in sync.
+PHONE_PROXIMITY = 100
 PHONE_DIGITS = re.compile(r"\+?\d[\d\s().-]{7,}\d\b")
 PHONE_WORD = re.compile(r"\b(tel|phone|call me)\b", re.IGNORECASE)
+
+
+def _phone_hit(text: str) -> bool:
+    """True when a digit run and a phone word sit within
+    PHONE_PROXIMITY chars of each other."""
+    digits = list(PHONE_DIGITS.finditer(text))
+    if not digits:
+        return False
+    words = list(PHONE_WORD.finditer(text))
+    for d in digits:
+        for w in words:
+            # Gap between the two spans (0 when they overlap).
+            if d.end() <= w.start():
+                gap = w.start() - d.end()
+            elif w.end() <= d.start():
+                gap = d.start() - w.end()
+            else:
+                gap = 0
+            if gap <= PHONE_PROXIMITY:
+                return True
+    return False
 
 # The project's own public contact. Intentionally public (SECURITY.md,
 # skill.md). This is the ONLY allowlisted value.
@@ -89,7 +120,7 @@ def scan_line(text: str):
             continue
         if pattern.search(text):
             return name
-    if PHONE_DIGITS.search(text) and PHONE_WORD.search(text):
+    if _phone_hit(text):
         return "phone number"
     return None
 
