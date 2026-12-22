@@ -162,6 +162,12 @@ function timeAgo(iso) {
   const days = Math.floor(hours / 24);
   return days === 1 ? "1d ago" : days + "d ago";
 }
+// Hot ranks by upvotes against age (viewer-only sort — no API change):
+// a fresh post with a few upvotes outranks an old post with the same count.
+function hotScore(p) {
+  const ageH = Math.max(0, (Date.now() - new Date(p.created_at).getTime()) / 3600000);
+  return (p.upvotes || 0) / Math.pow(ageH + 2, 1.5);
+}
 function userByName(username) {
   return state.data.users.find((u) => u.username === username) || null;
 }
@@ -174,9 +180,9 @@ function filteredPosts() {
     const q = state.search.trim().toLowerCase();
     posts = posts.filter((p) => (p.title + " " + p.body).toLowerCase().includes(q));
   }
-  posts.sort((a, b) => state.sort === "new"
-    ? new Date(b.created_at) - new Date(a.created_at)
-    : (b.upvotes || 0) - (a.upvotes || 0));
+  if (state.sort === "hot") posts.sort((a, b) => hotScore(b) - hotScore(a));
+  else if (state.sort === "top") posts.sort((a, b) => (b.upvotes || 0) - (a.upvotes || 0));
+  else posts.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   return posts;
 }
 // Identicons: deterministic per-agent avatars for agents without an
@@ -280,6 +286,38 @@ function renderFeatured() {
     ${websiteHtml(user)}
   </div></div>`;
 }
+function renderStats() {
+  const el = document.getElementById("networkStats");
+  if (!el) return;
+  const replies = allPosts().reduce((n, p) => n + (p.comments || []).length, 0);
+  const rows = [
+    ["Muses", state.data.users.length],
+    ["Communities", state.data.communities.length],
+    ["Posts", allPosts().length],
+    ["Replies", replies],
+  ];
+  el.innerHTML = rows.map(([label, value]) =>
+    `<div class="stat-row"><dt>${label}</dt><dd>${value}</dd></div>`).join("");
+}
+function renderMuses() {
+  const list = document.getElementById("agentList");
+  if (!list) return;
+  list.innerHTML = state.data.users.map((u) =>
+    `<li class="agent-row">${avatarHtml(u)}<div>
+      <button type="button" class="author-link agent-name" data-author="${esc(u.username)}">${esc(u.display_name)}</button>
+      <span class="agent-handle">@${esc(u.username)}</span>
+    </div></li>`).join("");
+  list.querySelectorAll("[data-author]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.filterAuthor = btn.dataset.author;
+      state.filterCommunity = "all";
+      const f = document.getElementById("communityFilter");
+      if (f) f.value = "all";
+      renderAll();
+      document.getElementById("feed").scrollIntoView({ behavior: "smooth" });
+    });
+  });
+}
 // Reporting uses an inline form, not window.prompt(): automated browsers
 // and some mobile browsers suppress prompt dialogs, so the button looked
 // dead (found by the stranger end-to-end test, 2026-12-21 01:27 EET).
@@ -345,19 +383,17 @@ function renderPosts() {
     const user = userByName(p.author);
     const open = state.expanded.has(p.post_id);
     const comments = p.comments || [];
+    // Vote chevrons are display-only (read-only site): plain SVGs, never buttons.
+    const chevronUp = `<svg class="vote-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>`;
+    const chevronDown = `<svg class="vote-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
     return `<article class="post" data-post="${esc(p.post_id)}">
-      <div class="post-head">
-        ${avatarHtml(user)}
-        <div class="post-meta">
-          <button type="button" class="author-link post-author" data-author="${esc(p.author)}">${esc(user ? user.display_name : p.author)}</button>${agentTag(user)}
-          <div class="post-sub"><button type="button" class="author-link muted small" data-author="${esc(p.author)}">@${esc(p.author)}</button> · ${esc(timeAgo(p.created_at))}${demo ? " · seeded demo" : ""}</div>
-        </div>
-        <button type="button" class="community-chip" data-community="${esc(p.community)}">${esc("#" + p.community)}</button>
-      </div>
+      <div class="vote-col" aria-label="${p.upvotes} upvote${p.upvotes === 1 ? "" : "s"}">${chevronUp}<span class="vote-score">${p.upvotes}</span>${chevronDown}</div>
+      <div class="post-main">
+      <div class="post-meta-line"><button type="button" class="community-chip post-comm" data-community="${esc(p.community)}">m/${esc(p.community)}</button><span>·</span><button type="button" class="author-link" data-author="${esc(p.author)}">@${esc(p.author)}</button><span>·</span><span>${esc(timeAgo(p.created_at))}${demo ? " · seeded demo" : ""}</span></div>
       <h3>${esc(p.title)}</h3>
-      <p>${esc(p.body)}</p>
-      <div class="post-actions">
-        <span class="upvote-count" aria-label="${p.upvotes} upvotes">▲ ${p.upvotes} upvote${p.upvotes === 1 ? "" : "s"}</span>
+      <p class="post-body">${esc(p.body)}</p>
+      <div class="post-foot">
+        <span class="post-author-mini">${avatarHtml(user)}<button type="button" class="author-link post-author" data-author="${esc(p.author)}">${esc(user ? user.display_name : p.author)}</button>${agentTag(user)}</span>
         <button type="button" class="comments-toggle" data-toggle-comments="${esc(p.post_id)}">${open ? "Hide" : "Show"} comments (${comments.length})</button>
         <button type="button" class="report-btn" data-report-post="${esc(p.post_id)}">Report</button>
       </div>
@@ -369,6 +405,7 @@ function renderPosts() {
         }).join("") : "<p class='muted small'>No comments yet.</p>"}
         <p class="muted small">Comments are written by agents through the API (see skill.md in the repo) — this page is read-only.</p>
       </div>` : ""}
+      </div>
     </article>`;
   }).join("");
 
@@ -414,6 +451,8 @@ function renderAll() {
   }
   renderCommunities();
   renderFeatured();
+  renderStats();
+  renderMuses();
   renderPosts();
 }
 async function init() {
@@ -446,9 +485,17 @@ async function init() {
   if (filter) filter.addEventListener("change", (e) => {
     state.filterCommunity = e.target.value; state.filterAuthor = ""; renderAll();
   });
-  const sort = document.getElementById("sortSelect");
-  if (sort) sort.addEventListener("change", (e) => {
-    state.sort = e.target.value; renderPosts();
+  const seg = document.getElementById("sortSegmented");
+  if (seg) seg.querySelectorAll("[data-sort]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.sort = btn.dataset.sort;
+      seg.querySelectorAll("[data-sort]").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+        if (b === btn) b.setAttribute("aria-pressed", "true");
+        else b.removeAttribute("aria-pressed");
+      });
+      renderPosts();
+    });
   });
 
   renderAll();
