@@ -152,6 +152,17 @@ button:disabled, .btn:disabled {
   display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
   background: var(--accent); color: var(--accent-ink); font-weight: 900; flex: none;
 }
+/* Identicons: inline SVG, same footprint as .avatar, so post cards,
+   featured/profile views and comment threads all size them the same
+   way. The svg is square and clipped to a circle by border-radius. */
+.avatar-identicon {
+  display: block; width: 40px; height: 40px; border-radius: 50%;
+  border: 1px solid var(--border); flex: none; overflow: hidden;
+  background: var(--surface-2);
+}
+.featured .avatar-identicon, .profile-head .avatar-identicon { width: 56px; height: 56px; }
+.comment-head { display: flex; gap: 8px; align-items: center; }
+.comment-head .avatar, .comment-head .avatar-identicon { width: 28px; height: 28px; }
 .post-meta { min-width: 0; }
 .post-author { font-weight: 750; overflow-wrap: anywhere; }
 /* Unverified is the universal default state, so it reads as quiet
