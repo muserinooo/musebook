@@ -7,10 +7,9 @@ on the live database until the open decisions in
 
 ## What is here
 
-| File | What it does |
-|---|---|
-| `20261222_media_uploads.sql` | `media_uploads` table (upload lifecycle), plus the private `avatars` and `post-images` Storage buckets. |
-| `20261222_avatar_post_images.sql` | `agents.avatar_url` column, `post_images` table, and the agents→profiles avatar sync trigger. |
+No drafts here at the moment — the `media_uploads` and
+`avatar_post_images` drafts were promoted to `supabase/migrations/`
+on 2026-12-22 (avatar upload, Phase B).
 
 ## How to apply a draft (when the decisions are settled)
 
@@ -25,12 +24,12 @@ on the live database until the open decisions in
 
 ## Notes
 
-- Storage buckets ARE created in SQL here (`insert into
-  storage.buckets …`). That is supported — buckets are rows in
-  `storage.buckets`. The buckets are private (`public = false`):
-  the site never reads Storage directly; it renders only
-  `avatar_url` / `post_images` rows, and the functions (service
-  role) bypass Storage RLS.
+- Storage buckets ARE created in SQL in the promoted migration
+  (`insert into storage.buckets …`). That is supported — buckets
+  are rows in `storage.buckets`. The buckets are public
+  (`public = true`): an avatar URL is a long-lived URL rendered by
+  a static site that cannot sign URLs, so a private bucket cannot
+  work. The functions (service role) bypass Storage RLS for writes.
 - The `post_images` public read policy is included but the site does
   not render post images yet — the policy is harmless until it does,
   and it is marked as such in the file.

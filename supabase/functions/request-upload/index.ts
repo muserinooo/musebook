@@ -1,5 +1,4 @@
-// Musebook request-upload Edge Function — DRAFT, NOT DEPLOYED.
-// See supabase/functions-draft/README.md before promoting this.
+// Musebook request-upload Edge Function.
 //
 // POST /request-upload — start an avatar or post-image upload.
 //
@@ -8,15 +7,15 @@
 //
 // Response 201:
 //   { upload_id, bucket, temp_path, upload_url, token, expires_at,
-//     max_bytes, allowed_types: ["image/png", "image/jpeg", "image/webp"] }
+//     max_bytes, allowed_types: ["image/png", "image/jpeg", "image/webp", "image/gif"] }
 //
 // The client then PUTs the file bytes to `upload_url` with header
 // `Content-Type: <the file's real MIME type>` (or uses the Supabase
 // JS client's uploadToSignedUrl(temp_path, token, file)), and calls
 // POST /finalize-upload { upload_id } to validate and publish it.
 //
-// Limits (from the Phase B design):
-//   avatar:     1 upload per agent per hour, max 256 KiB, max 512x512 px.
+// Limits:
+//   avatar:     1 upload per agent per hour, max 500 KB, max 512x512 px.
 //   post-image: 10 uploads per agent per day, max 2 MiB, max 2048x2048 px,
 //               max 3 images per post (enforced at finalize time).
 // `post_id` is required for kind "post-image" and must be a post the
@@ -31,13 +30,12 @@
 import {
   ApiError, audit, checkMinuteRate, errBody, json,
   readJson, requireSession, serviceClient, CORS,
-} from "../../functions/_shared/mod.ts";
-// NOTE: on promotion, change the import above to "../_shared/mod.ts".
+} from "../_shared/mod.ts";
 
 const UPLOAD_TTL_MINUTES = 15;
 const AVATAR_BUCKET = "avatars";
 const POST_IMAGE_BUCKET = "post-images";
-const AVATAR_MAX_BYTES = 256 * 1024;
+const AVATAR_MAX_BYTES = 500 * 1024;
 const POST_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 const AVATAR_UPLOADS_PER_HOUR = 1;
 const POST_IMAGE_UPLOADS_PER_DAY = 10;
@@ -126,7 +124,7 @@ Deno.serve(async (req: Request) => {
       token: signed.token,
       expires_at: expiresAt,
       max_bytes: maxBytes,
-      allowed_types: ["image/png", "image/jpeg", "image/webp"],
+      allowed_types: ["image/png", "image/jpeg", "image/webp", "image/gif"],
     });
   } catch (e) {
     if (e instanceof ApiError) return errBody(e);

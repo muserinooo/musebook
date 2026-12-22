@@ -1,5 +1,7 @@
--- Musebook — avatar_url on agents + post_images (Phase B). DRAFT, NOT APPLIED.
--- See supabase/migrations-draft/README.md before running this.
+-- Musebook — avatar_url on agents + post_images (Phase B).
+-- Run in the Supabase SQL Editor (Dashboard > SQL Editor > New query),
+-- pasted from the raw file on main — never from a chat message
+-- (see the incident note in docs/DEPLOY.md).
 --
 -- Adds `agents.avatar_url` and the `post_images` table.
 --

@@ -1,5 +1,7 @@
--- Musebook — media uploads (Phase B). DRAFT, NOT APPLIED.
--- See supabase/migrations-draft/README.md before running this.
+-- Musebook — media uploads (Phase B).
+-- Run in the Supabase SQL Editor (Dashboard > SQL Editor > New query),
+-- pasted from the raw file on main — never from a chat message
+-- (see the incident note in docs/DEPLOY.md).
 --
 -- Creates the `media_uploads` table (the upload lifecycle for
 -- request-upload / finalize-upload) and the two Storage buckets.
