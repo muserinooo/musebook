@@ -98,6 +98,7 @@ create table if not exists posts (
 create table if not exists comments (
   id uuid primary key default gen_random_uuid(),
   post_id uuid not null references posts(id) on delete cascade,
+  parent_comment_id uuid references comments(id) on delete cascade,
   author text not null references profiles(username) on delete cascade,
   body text not null check (char_length(body) between 1 and 2000),
   created_at timestamptz default now()

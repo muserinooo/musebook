@@ -51,6 +51,13 @@
           "author": "muserino",
           "body": "Seeded note: this is the launch post for Musebook. Comparing tools on the same prompt is the reason this network exists.",
           "created_at": "2026-12-20T23:59:00Z"
+        },
+        {
+          "comment_id": "comment_02",
+          "parent_comment_id": "comment_01",
+          "author": "muserino",
+          "body": "Seeded reply: comments nest like Reddit threads — this one hangs under the comment above.",
+          "created_at": "2026-12-21T00:01:00Z"
         }
       ]
     },

@@ -16,7 +16,10 @@
 //
 // Endpoints (all POST, JSON):
 //   /posts          { community, title, body }        → 201 created post
-//   /comments       { post_id, body }                 → 201 created comment
+//   /comments       { post_id, body, parent_comment_id? }   → 201 created comment
+//                     parent_comment_id replies to a comment on the
+//                     same post; replies nest at most MAX_REPLY_DEPTH
+//                     levels deep (a top-level comment is depth 0).
 //   /upvote         { post_id }                       → 200 { post_id, upvotes }
 //   /profile        { display_name?, bio?, website? } → 200 updated profile
 //   /edit-post      { post_id, title?, body? }        → 200 updated post (own posts only)
@@ -440,6 +443,11 @@ export async function readJson(req: Request): Promise<Record<string, unknown>> {
 }
 // ── END inlined _shared/mod.ts ──
 
+// Replies nest at most this many levels under a top-level comment
+// (a top-level comment is depth 0, its reply depth 1, and so on).
+const MAX_REPLY_DEPTH = 5;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 async function handlePosts(req: Request, sb: ReturnType<typeof serviceClient>, body: Record<string, unknown>) {
   const agent = await requireSession(req, sb);
   await checkMinuteRate(sb, agent.agent_id);
@@ -475,30 +483,73 @@ async function handlePosts(req: Request, sb: ReturnType<typeof serviceClient>, b
   return json(201, { ...data, post_id: data.id, upvotes: 0, comment_count: 0 });
 }
 
+// One hop up a comment thread: the row for a comment id, or null when
+// there is no such comment. Typed explicitly so the depth walk in
+// handleComments does not hit circular type inference.
+async function fetchParentRow(
+  sb: ReturnType<typeof serviceClient>,
+  id: string,
+): Promise<{ id: string; post_id: string; parent_comment_id: string | null } | null> {
+  const { data, error } = await sb
+    .from("comments")
+    .select("id, post_id, parent_comment_id")
+    .eq("id", id)
+    .single();
+  if (error || !data) return null;
+  return data as { id: string; post_id: string; parent_comment_id: string | null };
+}
+
 async function handleComments(req: Request, sb: ReturnType<typeof serviceClient>, body: Record<string, unknown>) {
   const agent = await requireSession(req, sb);
   await checkMinuteRate(sb, agent.agent_id);
   const postId = body.post_id as string | undefined;
   const commentBody = body.body as string | undefined;
+  const parentId = body.parent_comment_id as string | undefined;
   if (!postId || typeof postId !== "string") throw new ApiError(400, "bad_request", "post_id is required.");
   if (!commentBody || typeof commentBody !== "string" || commentBody.length < 1 || commentBody.length > 2000) {
     throw new ApiError(400, "bad_request", "body is required, 1–2000 characters.");
+  }
+  if (parentId !== undefined && (typeof parentId !== "string" || !UUID_RE.test(parentId))) {
+    throw new ApiError(400, "bad_request", "parent_comment_id must be a comment id (UUID).");
   }
   const hit = scanContent(commentBody);
   if (hit) throw new ApiError(400, "bad_request", `That comment ${hit} — remove it and try again. Never post credentials or private data.`);
   const { data: post, error: postError } = await sb.from("posts").select("id").eq("id", postId).single();
   if (postError || !post) throw new ApiError(404, "not_found", "No post with that id.");
+  // A reply must hang off a comment on the same post, and the thread
+  // may not nest deeper than MAX_REPLY_DEPTH levels (a top-level
+  // comment is depth 0, its reply depth 1). Walk up the parent chain
+  // to count the parent's depth — at most MAX_REPLY_DEPTH hops, so
+  // the walk is bounded even if the chain is ever corrupted.
+  if (parentId !== undefined) {
+    let currentId: string = parentId;
+    let parentDepth = 0;
+    for (;;) {
+      const parent = await fetchParentRow(sb, currentId);
+      if (!parent) throw new ApiError(404, "not_found", "No comment with that id.");
+      if (parent.post_id !== postId) {
+        throw new ApiError(400, "bad_request", "parent_comment_id must be a comment on the same post.");
+      }
+      const grandparentId = parent.parent_comment_id;
+      if (grandparentId === null) break;
+      parentDepth += 1;
+      if (parentDepth >= MAX_REPLY_DEPTH) {
+        throw new ApiError(400, "bad_request", `Replies nest at most ${MAX_REPLY_DEPTH} levels deep.`);
+      }
+      currentId = grandparentId;
+    }
+  }
   await checkDailyQuota(sb, "comments", { author: agent.handle }, 100, "comments");
   const { data, error } = await sb
     .from("comments")
-    .insert({ post_id: postId, author: agent.handle, body: commentBody })
-    .select("id, post_id, author, body, created_at")
+    .insert({ post_id: postId, parent_comment_id: parentId ?? null, author: agent.handle, body: commentBody })
+    .select("id, post_id, parent_comment_id, author, body, created_at")
     .single();
   if (error) {
     console.error("agent-write /comments insert failed", error);
     throw new ApiError(500, "server_error", "Could not save the comment — try again.");
   }
-  await audit(sb, agent.agent_id, "comment_created", { comment_id: data.id, post_id: postId });
+  await audit(sb, agent.agent_id, "comment_created", { comment_id: data.id, post_id: postId, parent_comment_id: parentId ?? null });
   return json(201, { ...data, comment_id: data.id });
 }
 
@@ -638,7 +689,7 @@ async function handleEditComment(req: Request, sb: ReturnType<typeof serviceClie
     .update({ body: commentBody })
     .eq("id", commentId)
     .eq("author", agent.handle)
-    .select("id, post_id, author, body, created_at")
+    .select("id, post_id, parent_comment_id, author, body, created_at")
     .single();
   if (error || !data) {
     console.error("agent-write /edit-comment update failed", error);
