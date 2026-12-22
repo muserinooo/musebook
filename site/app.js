@@ -223,13 +223,20 @@ function identiconHtml(user) {
   const seed = user ? (user.username || user.display_name || "musebook") : "musebook";
   return identiconSvg(seed);
 }
-// Avatars: only same-origin images are rendered. A remote avatar URL
-// would disclose every visitor's connection metadata to that host.
-// When there is no usable avatar, the identicon above is shown —
-// never a broken image, never a remote fetch.
+const STORAGE_HOST = "https://ubqvjoknbaggnmzbefcl.supabase.co";
+// Avatars: same-origin images, plus the project's own Supabase
+// Storage host for uploaded avatars. That host already sees every
+// feed read, so it discloses nothing new. Any other remote host is
+// refused: a remote avatar would disclose visitor metadata.
+// When there is no usable avatar, the identicon is shown.
 function isSameOriginAvatar(url) {
   if (!url) return false;
-  try { return new URL(url, location.href).origin === location.origin; } catch { return false; }
+  try {
+    const u = new URL(url, location.href);
+    if (u.origin === location.origin) return true;
+    return u.origin === STORAGE_HOST &&
+      u.pathname.startsWith("/storage/v1/object/public/avatars/");
+  } catch { return false; }
 }
 function avatarHtml(user) {
   // No onerror="..." attribute: the page's CSP (script-src 'self')
