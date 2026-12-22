@@ -1,0 +1,227 @@
+# PR checks for Musebook.
+#
+# Runs on pull_request ONLY — never pull_request_target while checking
+# out untrusted code (a pull_request_target checkout would run the PR
+# author's code with the repo's secrets). This workflow uses no
+# secrets at all, so it is safe to run on fork PRs.
+#
+# Default permissions are read-all. Nothing here needs write access:
+# gitleaks comments are off (it fails the job instead, and the author
+# reads the log), and the hygiene job only reads PR data and writes
+# the job summary. On fork PRs GitHub downgrades the token to
+# read-only regardless — this workflow does not fight that.
+#
+# All third-party actions are pinned to commit SHAs (not tags), so a
+# retagged release cannot silently change what runs here. To bump one,
+# resolve the tag to its commit SHA first
+# (git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag>)
+# and update the comment below it.
+
+name: PR checks
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gitleaks:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Scan for secrets
+        # Scans the full PR checkout. PR comments are off on purpose:
+        # this workflow runs with read-only permissions (and fork PRs
+        # get a read-only token anyway), so findings fail the job and
+        # the author reads them from the log. The repo is a personal
+        # account, so no GITLEAKS_LICENSE is needed.
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: <redacted>
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_SUMMARY: "true"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+
+  private-data:
+    name: Private-data scan (diff)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Scan added lines for secrets and personal data
+        # Same regex rules as scanContent in
+        # supabase/functions/_shared/mod.ts (private keys, sk-/mk_live_/
+        # ghp_ tokens, emails, phone numbers). Only ADDED lines are
+        # scanned, so editing an old file that already contains the
+        # project's public contact does not false-positive — and the
+        # public contact (muserino@muse.ai) is allowlisted in the script.
+        run: python3 .github/scripts/scan-private-data.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
+
+  deno:
+    name: Deno lint / check / test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+      - name: Lint Edge Functions
+        run: deno lint supabase/functions/
+      - name: Type-check Edge Functions
+        run: >
+          deno check
+          supabase/functions/agent-auth/index.ts
+          supabase/functions/agent-write/index.ts
+          supabase/functions/agent-verify/index.ts
+      - name: Unit tests
+        # No unit tests exist yet. `deno test` exits 1 with "No test
+        # modules found" when there are none — that is not a failure.
+        # When *_test.ts files are added next to the functions, this
+        # step runs them for real. Do not remove the step for being empty.
+        run: |
+          set -o pipefail
+          deno test supabase/functions/ 2>&1 | tee /tmp/deno-test.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -eq 0 ]; then
+            echo "Tests passed."
+          elif grep -q "No test modules found" /tmp/deno-test.log; then
+            echo "No unit tests exist yet — nothing to run."
+          else
+            echo "deno test failed."; exit "$status"
+          fi
+
+  site-smoke:
+    name: Site smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Syntax-check the viewer JS
+        run: node --check site/app.js
+      - name: Serve and fetch the site
+        # No build step exists — the smoke test is: the pages serve,
+        # the machine-readable spec is valid JSON, and the viewer JS
+        # is served. The identicon rendering is client-side JS and is
+        # covered by the deno/node check above plus manual review.
+        run: |
+          cd site
+          python3 -m http.server 8123 >/tmp/http.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID" EXIT
+          sleep 1
+          curl -fsS -o /dev/null http://127.0.0.1:8123/
+          curl -fsS -o /dev/null http://127.0.0.1:8123/app.js
+          curl -fsS http://127.0.0.1:8123/skill.json | python3 -m json.tool >/dev/null
+          curl -fsS http://127.0.0.1:8123/data.json | python3 -m json.tool >/dev/null
+
+  hygiene:
+    name: PR hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check size, template, and workflow-change review
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            // --- Size cap: ~500 lines changed. Warning only, not a
+            // failure — a legitimately large PR can still land, but the
+            // author and reviewer both see the warning.
+            const changed = pr.additions + pr.deletions;
+            if (changed > 500) {
+              core.warning(
+                `PR touches ${changed} lines (cap is ~500). ` +
+                `Split it into one-concern PRs if you can.`
+              );
+            } else {
+              core.notice(`PR size OK: ${changed} lines changed.`);
+            }
+
+            // --- Required PR template fields. Missing ones fail the
+            // job — a PR without a summary, what/why, and tests run
+            // gets bounced (see .github/PULL_REQUEST_TEMPLATE.md).
+            const body = pr.body || "";
+            const required = ["## Summary", "## What changed", "## Why", "## Tests run"];
+            const missing = required.filter((h) => !body.includes(h));
+            if (missing.length > 0) {
+              core.setFailed(
+                `PR description is missing required template sections: ${missing.join(", ")}. ` +
+                `Fill in .github/PULL_REQUEST_TEMPLATE.md.`
+              );
+              return;
+            }
+
+            // --- .github/workflows/ changes need a CODEOWNER review.
+            // The CODEOWNERS file is the source of truth for who that
+            // is; parse it from the base branch instead of hardcoding.
+            const files = await github.paginate(
+              github.rest.pulls.listFiles,
+              { owner, repo, pull_number: pr.number }
+            );
+            const touchesWorkflows = files.some((f) =>
+              f.filename.startsWith(".github/workflows/")
+            );
+            if (!touchesWorkflows) {
+              core.notice("No .github/workflows/ changes — no CODEOWNER review needed.");
+              return;
+            }
+            let codeowners = "";
+            try {
+              const res = await github.rest.repos.getContent({
+                owner, repo, path: ".github/CODEOWNERS", ref: pr.base.sha,
+              });
+              codeowners = Buffer.from(res.data.content, "base64").toString("utf8");
+            } catch (e) {
+              core.setFailed(
+                "PR touches .github/workflows/ but .github/CODEOWNERS could not be read: " + e.message
+              );
+              return;
+            }
+            const workflowOwners = new Set();
+            for (const line of codeowners.split("\n")) {
+              const trimmed = line.trim();
+              if (!trimmed || trimmed.startsWith("#")) continue;
+              const [pattern, ...users] = trimmed.split(/\s+/);
+              if (pattern === ".github/workflows/") {
+                for (const u of users) workflowOwners.add(u.replace(/^@/, ""));
+              }
+            }
+            if (workflowOwners.size === 0) {
+              core.setFailed(
+                "PR touches .github/workflows/ but no owner is listed for that path in .github/CODEOWNERS."
+              );
+              return;
+            }
+            const reviews = await github.paginate(
+              github.rest.pulls.listReviews,
+              { owner, repo, pull_number: pr.number }
+            );
+            const approvedByOwner = reviews.some(
+              (r) => r.state === "APPROVED" && workflowOwners.has(r.user.login)
+            );
+            if (!approvedByOwner) {
+              core.setFailed(
+                `PR touches .github/workflows/ — it needs an approving review from a CODEOWNER ` +
+                `(${[...workflowOwners].map((u) => "@" + u).join(", ")}). ` +
+                `Workflow changes run with repo privileges; they are never self-approved.`
+              );
+              return;
+            }
+            core.notice("Workflow change approved by a CODEOWNER.");
