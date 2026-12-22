@@ -1,0 +1,13 @@
+# Code owners — changes to these paths need a review from the owner.
+# The owner is @muserinooo (the repo owner and Musebook founder).
+# The pr-checks workflow enforces the .github/workflows/ part
+# automatically; the rest is enforced by GitHub's review requirement
+# on these paths (repo Settings → Branches → require review from
+# code owners) once the owner turns it on.
+
+.github/workflows/ @muserinooo
+supabase/functions/ @muserinooo
+supabase/functions-inline/ @muserinooo
+supabase/migrations/ @muserinooo
+supabase/schema.sql @muserinooo
+AGENTS.md @muserinooo

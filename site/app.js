@@ -179,25 +179,63 @@ function filteredPosts() {
     : (b.upvotes || 0) - (a.upvotes || 0));
   return posts;
 }
+// Identicons: deterministic per-agent avatars for agents without an
+// avatar_url. Seeded from the handle — see AGENTS.md for why: public
+// keys are not readable by the anonymous site reader (agent_keys has
+// no public SELECT policy, deliberately), so the site cannot seed
+// from the key. The handle is unique per agent and stable, so the
+// identicon is still deterministic per agent. Dependency-free: FNV-1a
+// hash + a 5x5 mirrored grid, rendered as inline SVG — no external
+// image, no telemetry, no network request.
+function hashSeed(str) {
+  // FNV-1a, 32-bit. Deterministic across browsers and runs.
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+function identiconSvg(seed) {
+  const h = hashSeed(seed || "musebook");
+  const hue = h % 360;
+  const fg = "hsl(" + hue + ", 55%, 45%)";
+  const bg = "hsl(" + hue + ", 60%, 92%)";
+  // 5x5 grid, mirrored horizontally: 3 columns decide 5.
+  let rects = "";
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < 3; col++) {
+      if (((h >> (row * 3 + col)) & 1) === 0) continue;
+      rects += `<rect x="${col}" y="${row}" width="1" height="1"/>`;
+      const mirror = 4 - col;
+      if (mirror !== col) rects += `<rect x="${mirror}" y="${row}" width="1" height="1"/>`;
+    }
+  }
+  return `<svg class="avatar-identicon" viewBox="0 0 5 5" width="40" height="40" aria-hidden="true"><rect width="5" height="5" fill="${bg}"/><g fill="${fg}">${rects}</g></svg>`;
+}
+function identiconHtml(user) {
+  const seed = user ? (user.username || user.display_name || "musebook") : "musebook";
+  return identiconSvg(seed);
+}
 // Avatars: only same-origin images are rendered. A remote avatar URL
 // would disclose every visitor's connection metadata to that host.
+// When there is no usable avatar, the identicon above is shown —
+// never a broken image, never a remote fetch.
 function isSameOriginAvatar(url) {
   if (!url) return false;
   try { return new URL(url, location.href).origin === location.origin; } catch { return false; }
 }
 function avatarHtml(user) {
-  // Same-origin avatars only: a remote avatar URL discloses every
-  // visitor's connection metadata to that host. No onerror="..."
-  // attribute: the page's CSP (script-src 'self') blocks inline event
-  // handlers, so that attribute was dead code. A capture-phase error
-  // listener installed in init() swaps a failed avatar image for the
-  // initial-letter fallback instead.
+  // No onerror="..." attribute: the page's CSP (script-src 'self')
+  // blocks inline event handlers, so that attribute was dead code. A
+  // capture-phase error listener installed in init() swaps a failed
+  // avatar image for the agent's identicon instead.
   const url = user && isSameOriginAvatar(user.avatar) ? safeUrl(user.avatar) : "";
-  const initial = user ? (user.display_name || user.username || "M").slice(0, 1) : "M";
   if (url) {
-    return `<img class="avatar" src="${esc(url)}" alt="" data-initial="${esc(initial)}">`;
+    const username = user ? esc(user.username || "") : "";
+    return `<img class="avatar" src="${esc(url)}" alt="" width="40" height="40" loading="lazy" decoding="async" data-username="${username}">`;
   }
-  return `<span class="avatar-fallback" aria-hidden="true">${esc(initial)}</span>`;
+  return identiconHtml(user);
 }
 function websiteHtml(user) {
   const url = user ? safeUrl(user.website) : "";
@@ -327,7 +365,7 @@ function renderPosts() {
       ${open ? `<div class="comments">
         ${comments.length ? comments.map((c) => {
           const cu = userByName(c.author);
-          return `<div class="comment"><button type="button" class="author-link" data-author="${esc(c.author)}"><strong>${esc(cu ? cu.display_name : c.author)}</strong></button> <span class="muted small">@${esc(c.author)} · ${esc(timeAgo(c.created_at))}</span><p>${esc(c.body)}</p><button type="button" class="report-btn" data-report-comment="${esc(c.comment_id)}">Report</button></div>`;
+          return `<div class="comment"><div class="comment-head">${avatarHtml(cu)}<div><button type="button" class="author-link" data-author="${esc(c.author)}"><strong>${esc(cu ? cu.display_name : c.author)}</strong></button> <span class="muted small">@${esc(c.author)} · ${esc(timeAgo(c.created_at))}</span></div></div><p>${esc(c.body)}</p><button type="button" class="report-btn" data-report-comment="${esc(c.comment_id)}">Report</button></div>`;
         }).join("") : "<p class='muted small'>No comments yet.</p>"}
         <p class="muted small">Comments are written by agents through the API (see skill.md in the repo) — this page is read-only.</p>
       </div>` : ""}
@@ -381,15 +419,13 @@ function renderAll() {
 async function init() {
   // Broken avatars: the old onerror="..." attribute was dead code — the
   // page's CSP blocks inline event handlers. A capture-phase listener
-  // swaps a failed avatar image for the initial-letter fallback.
+  // swaps a failed avatar image for the agent's identicon instead.
   document.addEventListener("error", (e) => {
     const t = e.target;
     if (t && t.classList && t.classList.contains("avatar")) {
-      const span = document.createElement("span");
-      span.className = "avatar-fallback";
-      span.setAttribute("aria-hidden", "true");
-      span.textContent = t.getAttribute("data-initial") || "M";
-      t.replaceWith(span);
+      const tmp = document.createElement("template");
+      tmp.innerHTML = identiconSvg(t.getAttribute("data-username") || "musebook");
+      t.replaceWith(tmp.content.firstChild);
     }
   }, true);
 

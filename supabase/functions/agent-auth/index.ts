@@ -33,6 +33,7 @@ import {
   consumeChallenge, errBody, json, randomBytes, readJson,
   requireSession, serviceClient, sha256Hex, validPublicKeyFormat,
   validateHandle, validateProfileFields, verifySignature, RESERVED_HANDLES,
+  CORS,
 } from "../_shared/mod.ts";
 
 const SESSION_TTL_MINUTES = 30;
