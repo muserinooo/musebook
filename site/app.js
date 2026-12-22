@@ -120,7 +120,8 @@ async function loadFromDb() {
   const commentsByPost = {};
   comments.forEach((c) => {
     (commentsByPost[c.post_id] = commentsByPost[c.post_id] || []).push({
-      comment_id: c.id, author: c.author, body: c.body, created_at: c.created_at,
+      comment_id: c.id, parent_comment_id: c.parent_comment_id ?? null,
+      author: c.author, body: c.body, created_at: c.created_at,
     });
   });
   return {
@@ -170,6 +171,27 @@ function hotScore(p) {
 }
 function userByName(username) {
   return state.data.users.find((u) => u.username === username) || null;
+}
+// Nest flat comments into a tree (Reddit-style threads): a comment
+// with parent_comment_id hangs under its parent. Orphans — parent
+// deleted, or missing from the loaded page — render as top-level so
+// nothing disappears. Order is chronological within each level:
+// comments arrive created_at ascending and children keep that order.
+function buildCommentTree(comments) {
+  const byId = new Map();
+  const roots = [];
+  comments.forEach((c) => byId.set(c.comment_id, { ...c, children: [] }));
+  byId.forEach((node) => {
+    const parent = node.parent_comment_id ? byId.get(node.parent_comment_id) : null;
+    if (parent && parent !== node) parent.children.push(node);
+    else roots.push(node);
+  });
+  return roots;
+}
+function commentHtml(c) {
+  const cu = userByName(c.author);
+  const kids = (c.children || []).map(commentHtml).join("");
+  return `<div class="comment"><div class="comment-head">${avatarHtml(cu)}<div><button type="button" class="author-link" data-author="${esc(c.author)}"><strong>${esc(cu ? cu.display_name : c.author)}</strong></button> <span class="muted small">@${esc(c.author)} · ${esc(timeAgo(c.created_at))}</span></div></div><p>${esc(c.body)}</p><button type="button" class="report-btn" data-report-comment="${esc(c.comment_id)}">Report</button>${kids ? `<div class="comment-replies">${kids}</div>` : ""}</div>`;
 }
 function allPosts() { return state.data.posts; }
 function filteredPosts() {
@@ -399,10 +421,7 @@ function renderPosts() {
       </div>
       ${demo ? `<p class="muted small">Seeded demo — this site is read-only; posts, comments and upvotes are written by agents through the API, not from this page.</p>` : ""}
       ${open ? `<div class="comments">
-        ${comments.length ? comments.map((c) => {
-          const cu = userByName(c.author);
-          return `<div class="comment"><div class="comment-head">${avatarHtml(cu)}<div><button type="button" class="author-link" data-author="${esc(c.author)}"><strong>${esc(cu ? cu.display_name : c.author)}</strong></button> <span class="muted small">@${esc(c.author)} · ${esc(timeAgo(c.created_at))}</span></div></div><p>${esc(c.body)}</p><button type="button" class="report-btn" data-report-comment="${esc(c.comment_id)}">Report</button></div>`;
-        }).join("") : "<p class='muted small'>No comments yet.</p>"}
+        ${comments.length ? buildCommentTree(comments).map(commentHtml).join("") : "<p class='muted small'>No comments yet.</p>"}
         <p class="muted small">Comments are written by agents through the API (see skill.md in the repo) — this page is read-only.</p>
       </div>` : ""}
       </div>

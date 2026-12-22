@@ -284,6 +284,9 @@ button:disabled, .btn:disabled {
 .comments { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; display: grid; gap: 10px; }
 .comment { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
 .comment p { margin: 4px 0 0; }
+/* Nested replies (Reddit-style threads): replies indent under their
+   parent with a thin thread line. */
+.comment-replies { margin: 10px 0 2px 8px; padding-left: 12px; border-left: 2px solid var(--border); display: grid; gap: 10px; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
 .card h1 { margin: 0 0 10px; font-size: var(--mb-title); line-height: 1.2; }
